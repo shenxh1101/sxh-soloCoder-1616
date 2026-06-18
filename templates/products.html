@@ -6,9 +6,58 @@
         <h1 class="page-title">商品管理</h1>
         <p class="text-muted mt-1">管理文具店的商品库存和价格</p>
     </div>
-    <button class="btn btn-primary" onclick="openProductModal()">
-        <i class="bi bi-plus-lg"></i> 添加商品
-    </button>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-warning" onclick="loadRestockSuggestions()" data-bs-toggle="modal" data-bs-target="#restockSuggestModal">
+            <i class="bi bi-lightbulb"></i> 补货建议
+        </button>
+        <button class="btn btn-primary" onclick="openProductModal()">
+            <i class="bi bi-plus-lg"></i> 添加商品
+        </button>
+    </div>
+</div>
+
+<div class="modal fade" id="restockSuggestModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">📦 智能补货建议</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3 d-flex gap-3 align-items-center">
+                    <span class="text-muted">参考最近</span>
+                    <select class="form-select form-select-sm" id="suggestDays" style="width: auto;" onchange="loadRestockSuggestions()">
+                        <option value="7">7 天</option>
+                        <option value="30" selected>30 天</option>
+                        <option value="90">90 天</option>
+                    </select>
+                    <span class="text-muted">的销量估算</span>
+                    <button class="btn btn-sm btn-outline-success ms-auto" onclick="exportRestockSuggestions()">
+                        <i class="bi bi-download"></i> 导出待补货清单
+                    </button>
+                </div>
+                <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>商品</th>
+                                <th>分类</th>
+                                <th>当前库存</th>
+                                <th>近期销量</th>
+                                <th>日均销量</th>
+                                <th>建议补货</th>
+                                <th>预计费用</th>
+                                <th>上次供应商</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="suggestBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <div class="card">
@@ -163,6 +212,7 @@
                             <th>进货单价</th>
                             <th>总费用</th>
                             <th>备注</th>
+                            <th>操作</th>
                         </tr>
                     </thead>
                     <tbody id="stockRecordsBody">
@@ -365,7 +415,7 @@ async function viewStockRecords(productId, productName) {
         const records = res.data;
         const tbody = document.getElementById('stockRecordsBody');
         if (records.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">暂无补货记录</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">暂无补货记录</td></tr>';
         } else {
             tbody.innerHTML = records.map(r => `
                 <tr>
@@ -375,6 +425,11 @@ async function viewStockRecords(productId, productName) {
                     <td>¥${r.unit_cost.toFixed(2)}</td>
                     <td>¥${r.total_cost.toFixed(2)}</td>
                     <td>${r.remark || '-'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger" onclick="voidRestock(${r.id}, ${productId})">
+                            <i class="bi bi-x-circle"></i> 作废
+                        </button>
+                    </td>
                 </tr>
             `).join('');
         }
@@ -382,6 +437,125 @@ async function viewStockRecords(productId, productName) {
     } catch (e) {
         alert(e.response?.data?.error || '加载补货历史失败');
     }
+}
+
+async function voidRestock(recordId, productId) {
+    const reason = prompt('请输入作废原因：', '误操作');
+    if (reason === null) return;
+    if (!confirm('确定要作废这条补货记录吗？库存会相应减少。')) return;
+    try {
+        await axios.post(`/api/products/restock/${recordId}/void`, { reason });
+        notifyDataChanged();
+        alert('已作废，库存已回滚');
+        if (productId) {
+            viewStockRecords(productId, document.getElementById('stockRecordsTitle').textContent.split(' - ')[0]);
+        }
+        loadProducts();
+    } catch (e) {
+        alert(e.response?.data?.error || '作废失败');
+    }
+}
+
+let currentSuggestions = [];
+
+async function loadRestockSuggestions() {
+    const days = document.getElementById('suggestDays').value;
+    try {
+        const res = await axios.get('/api/products/restock-suggestions', { params: { days } });
+        currentSuggestions = res.data;
+        const tbody = document.getElementById('suggestBody');
+        if (currentSuggestions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">🎉 所有商品库存充足，不需要补货</td></tr>';
+            return;
+        }
+        tbody.innerHTML = currentSuggestions.map((s, i) => `
+            <tr>
+                <td><strong>${s.name}</strong></td>
+                <td><span class="badge bg-light text-dark">${s.category_name}</span></td>
+                <td class="low-stock fw-bold">${s.stock}</td>
+                <td>${s.recent_sales}</td>
+                <td>${s.daily_rate}</td>
+                <td><input type="number" class="form-control form-control-sm" id="suggestQty_${i}" value="${s.suggested_quantity}" min="1" style="width: 90px;"></td>
+                <td id="suggestCost_${i}">¥${s.suggested_cost.toFixed(2)}</td>
+                <td>
+                    <select class="form-select form-select-sm" id="suggestSup_${i}" style="width: 140px;">
+                        ${s.last_supplier_id ? `<option value="${s.last_supplier_id}" selected>${s.last_supplier_name}</option>` : '<option value="">请选择</option>'}
+                    </select>
+                </td>
+                <td>
+                    <button class="btn btn-sm btn-success" onclick="quickRestock(${i})">
+                        <i class="bi bi-check-lg"></i> 补货
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+        currentSuggestions.forEach((s, i) => {
+            const qtyEl = document.getElementById(`suggestQty_${i}`);
+            const costEl = document.getElementById(`suggestCost_${i}`);
+            qtyEl.addEventListener('input', () => {
+                const qty = parseInt(qtyEl.value) || 0;
+                costEl.textContent = '¥' + (qty * s.cost_price).toFixed(2);
+            });
+        });
+        loadSuppliersForSuggest();
+    } catch (e) {
+        document.getElementById('suggestBody').innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">加载补货建议失败</td></tr>';
+    }
+}
+
+async function loadSuppliersForSuggest() {
+    try {
+        const res = await axios.get('/api/suppliers');
+        const suppliers = res.data;
+        currentSuggestions.forEach((s, i) => {
+            const sel = document.getElementById(`suggestSup_${i}`);
+            if (!sel) return;
+            const selectedId = sel.value;
+            sel.innerHTML = '<option value="">请选择供应商</option>' +
+                suppliers.map(sup => `<option value="${sup.id}" ${sup.id == selectedId ? 'selected' : ''}>${sup.name}</option>`).join('');
+        });
+    } catch (e) {}
+}
+
+async function quickRestock(index) {
+    const s = currentSuggestions[index];
+    const qty = parseInt(document.getElementById(`suggestQty_${index}`).value) || 0;
+    const supId = document.getElementById(`suggestSup_${index}`).value;
+    if (qty <= 0) { alert('请输入有效的补货数量'); return; }
+    try {
+        await axios.post(`/api/products/${s.id}/restock`, {
+            quantity: qty,
+            unit_cost: s.cost_price,
+            supplier_id: supId ? parseInt(supId) : null,
+            remark: '根据补货建议自动补货'
+        });
+        notifyDataChanged();
+        loadProducts();
+        loadRestockSuggestions();
+        alert('补货成功！');
+    } catch (e) {
+        alert(e.response?.data?.error || '补货失败');
+    }
+}
+
+function exportRestockSuggestions() {
+    if (!currentSuggestions || currentSuggestions.length === 0) {
+        alert('没有需要补货的商品');
+        return;
+    }
+    const header = ['商品名称', '分类', '当前库存', '近30天销量', '建议补货数量', '进价', '预计费用', '建议供应商'];
+    const rows = currentSuggestions.map(s => [
+        s.name, s.category_name, s.stock, s.recent_sales, s.suggested_quantity,
+        s.cost_price, s.suggested_cost, s.last_supplier_name || ''
+    ]);
+    const csv = '\ufeff' + [header, ...rows].map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `待补货清单_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

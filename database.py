@@ -82,6 +82,9 @@ def init_db():
             final_amount REAL NOT NULL DEFAULT 0,
             order_type TEXT NOT NULL DEFAULT 'class',
             remark TEXT,
+            voided INTEGER NOT NULL DEFAULT 0,
+            voided_at TIMESTAMP,
+            void_reason TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (class_id) REFERENCES classes(id),
             FOREIGN KEY (grade_id) REFERENCES grades(id),
@@ -107,6 +110,9 @@ def init_db():
             unit_cost REAL NOT NULL DEFAULT 0,
             total_cost REAL NOT NULL DEFAULT 0,
             remark TEXT,
+            voided INTEGER NOT NULL DEFAULT 0,
+            voided_at TIMESTAMP,
+            void_reason TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (product_id) REFERENCES products(id),
             FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
@@ -149,6 +155,32 @@ def init_db():
 
     try:
         cursor.execute("ALTER TABLE stock_records ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        cursor.execute("ALTER TABLE orders ADD COLUMN voided INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        cursor.execute("ALTER TABLE orders ADD COLUMN voided_at TIMESTAMP")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        cursor.execute("ALTER TABLE orders ADD COLUMN void_reason TEXT")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        cursor.execute("ALTER TABLE stock_records ADD COLUMN voided INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        cursor.execute("ALTER TABLE stock_records ADD COLUMN voided_at TIMESTAMP")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        cursor.execute("ALTER TABLE stock_records ADD COLUMN void_reason TEXT")
     except sqlite3.OperationalError:
         pass
 

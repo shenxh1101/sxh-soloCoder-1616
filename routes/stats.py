@@ -18,7 +18,7 @@ def get_overview():
 
     today_orders = db.execute('''
         SELECT COUNT(*) as count, COALESCE(SUM(final_amount), 0) as sales
-        FROM orders WHERE date(created_at) = date('now')
+        FROM orders WHERE date(created_at) = date('now') AND voided = 0
     ''').fetchone()
 
     total_products = db.execute('SELECT COUNT(*) as count FROM products').fetchone()['count']
@@ -27,8 +27,8 @@ def get_overview():
         SELECT COUNT(*) as count FROM products WHERE stock <= warning_threshold
     ''').fetchone()['count']
 
-    total_orders = db.execute('SELECT COUNT(*) as count FROM orders').fetchone()['count']
-    total_sales = db.execute('SELECT COALESCE(SUM(final_amount), 0) as total FROM orders').fetchone()['total']
+    total_orders = db.execute('SELECT COUNT(*) as count FROM orders WHERE voided = 0').fetchone()['count']
+    total_sales = db.execute('SELECT COALESCE(SUM(final_amount), 0) as total FROM orders WHERE voided = 0').fetchone()['total']
 
     return jsonify({
         'today_orders': today_orders['count'],
@@ -56,7 +56,7 @@ def get_top_products():
         FROM products p
         JOIN categories c ON p.category_id = c.id
         LEFT JOIN order_items oi ON p.id = oi.product_id
-        LEFT JOIN orders o ON oi.order_id = o.id
+        LEFT JOIN orders o ON oi.order_id = o.id AND o.voided = 0
         WHERE 1=1
     '''
     params = []
@@ -86,7 +86,7 @@ def get_stats_by_grade():
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
 
-    where_orders = 'WHERE 1=1'
+    where_orders = 'WHERE voided = 0'
     params_o = []
     if start_date:
         where_orders += ' AND date(created_at) >= date(?)'
@@ -94,6 +94,15 @@ def get_stats_by_grade():
     if end_date:
         where_orders += ' AND date(created_at) <= date(?)'
         params_o.append(end_date)
+
+    where_items = 'WHERE o.voided = 0'
+    params_i = []
+    if start_date:
+        where_items += ' AND date(o.created_at) >= date(?)'
+        params_i.append(start_date)
+    if end_date:
+        where_items += ' AND date(o.created_at) <= date(?)'
+        params_i.append(end_date)
 
     grades = db.execute('SELECT * FROM grades ORDER BY id').fetchall()
     result = []
@@ -104,16 +113,16 @@ def get_stats_by_grade():
                    COALESCE(SUM(final_amount), 0) as total_sales
             FROM orders
             WHERE grade_id = ?
-            {where_orders.replace('WHERE 1=1 AND', 'AND') if 'WHERE 1=1 AND' in where_orders else (where_orders.replace('WHERE 1=1', '') if where_orders == 'WHERE 1=1' else where_orders.replace('WHERE', 'AND'))}
+            {(' AND ' + where_orders[6:]) if len(where_orders) > 12 else ''}
         ''', params_o_g).fetchone()
 
-        params_q_g = [g['id']] + params_o[:]
+        params_q_g = [g['id']] + params_i[:]
         qty = db.execute(f'''
             SELECT COALESCE(SUM(oi.quantity), 0) as total_quantity
             FROM order_items oi
             JOIN orders o ON oi.order_id = o.id
             WHERE o.grade_id = ?
-            {where_orders.replace('WHERE 1=1 AND', 'AND') if 'WHERE 1=1 AND' in where_orders else (where_orders.replace('WHERE 1=1', '') if where_orders == 'WHERE 1=1' else where_orders.replace('WHERE', 'AND'))}
+            {(' AND ' + where_items[10:]) if len(where_items) > 14 else ''}
         ''', params_q_g).fetchone()
 
         result.append({
@@ -134,7 +143,7 @@ def get_stats_by_grade_classes(grade_id):
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
 
-    where_sql = 'WHERE o.grade_id = ?'
+    where_sql = 'WHERE o.grade_id = ? AND o.voided = 0'
     params = [grade_id]
     if start_date:
         where_sql += ' AND date(o.created_at) >= date(?)'
@@ -179,7 +188,7 @@ def get_stats_by_category():
         FROM categories c
         LEFT JOIN products p ON c.id = p.category_id
         LEFT JOIN order_items oi ON p.id = oi.product_id
-        LEFT JOIN orders o ON oi.order_id = o.id
+        LEFT JOIN orders o ON oi.order_id = o.id AND o.voided = 0
         WHERE 1=1
     '''
     params = []
@@ -208,7 +217,7 @@ def get_sales_trend():
                COUNT(*) as order_count,
                COALESCE(SUM(final_amount), 0) as total_sales
         FROM orders
-        WHERE date(created_at) >= date('now', '-' || ? || ' days')
+        WHERE date(created_at) >= date('now', '-' || ? || ' days') AND voided = 0
         GROUP BY date(created_at)
         ORDER BY date ASC
     ''', (days,)).fetchall()
@@ -222,7 +231,7 @@ def get_profit_by_category():
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
 
-    where_o = 'WHERE 1=1'
+    where_o = 'WHERE o.voided = 0'
     params = []
     if start_date:
         where_o += ' AND date(o.created_at) >= date(?)'
@@ -230,6 +239,8 @@ def get_profit_by_category():
     if end_date:
         where_o += ' AND date(o.created_at) <= date(?)'
         params.append(end_date)
+
+    where_clause = where_o.replace('WHERE', 'AND') if params else ''
 
     query = f'''
         SELECT c.id, c.name,
@@ -245,8 +256,8 @@ def get_profit_by_category():
         FROM categories c
         LEFT JOIN products p ON c.id = p.category_id
         LEFT JOIN order_items oi ON p.id = oi.product_id
-        LEFT JOIN orders o ON oi.order_id = o.id
-        {where_o.replace('WHERE 1=1 AND', 'AND').replace('WHERE 1=1', '') if where_o != 'WHERE 1=1' else ''}
+        LEFT JOIN orders o ON oi.order_id = o.id AND o.voided = 0
+        WHERE 1=1 {where_clause}
         GROUP BY c.id, c.name
         ORDER BY total_profit DESC
     '''
@@ -275,26 +286,49 @@ def get_profit_by_grade():
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
 
-    where_o = 'WHERE 1=1'
-    params = []
+    where_orders = 'WHERE voided = 0'
+    where_items = 'WHERE o.voided = 0'
+    params_o = []
+    params_i = []
     if start_date:
-        where_o += ' AND date(o.created_at) >= date(?)'
-        params.append(start_date)
+        where_orders += ' AND date(created_at) >= date(?)'
+        where_items += ' AND date(o.created_at) >= date(?)'
+        params_o.append(start_date)
+        params_i.append(start_date)
     if end_date:
-        where_o += ' AND date(o.created_at) <= date(?)'
-        params.append(end_date)
+        where_orders += ' AND date(created_at) <= date(?)'
+        where_items += ' AND date(o.created_at) <= date(?)'
+        params_o.append(end_date)
+        params_i.append(end_date)
 
     grades = db.execute('SELECT * FROM grades ORDER BY id').fetchall()
     result = []
     for g in grades:
-        g_params = [g['id']] + params[:]
-        where_clause = f'WHERE o.grade_id = ?'
-        if params:
-            where_clause += ' ' + where_o.replace('WHERE 1=1 AND', 'AND').replace('WHERE 1=1', '')
+        p_o = [g['id']] + params_o[:]
+        p_i = [g['id']] + params_i[:]
+
+        order_where = f'grade_id = ?'
+        if params_o:
+            order_where += ' AND ' + where_orders[6 + (12 if not params_o else 0):]
+        else:
+            order_where += ' AND voided = 0'
+
+        sales_data = db.execute(f'''
+            SELECT
+                COUNT(*) as order_count,
+                COALESCE(SUM(final_amount), 0) as total_sales
+            FROM orders
+            WHERE {order_where}
+        ''', p_o).fetchone()
+
+        items_where = f'o.grade_id = ?'
+        if params_i:
+            items_where += ' AND ' + where_items[10 + (14 if not params_i else 0):]
+        else:
+            items_where += ' AND o.voided = 0'
+
         profit_data = db.execute(f'''
             SELECT
-                COUNT(DISTINCT o.id) as order_count,
-                COALESCE(SUM(o.final_amount), 0) as total_sales,
                 COALESCE(SUM(oi.quantity * p.cost_price), 0) as total_cost,
                 COALESCE(SUM(
                     oi.subtotal - oi.quantity * p.cost_price
@@ -305,24 +339,160 @@ def get_profit_by_grade():
             FROM orders o
             LEFT JOIN order_items oi ON o.id = oi.order_id
             LEFT JOIN products p ON oi.product_id = p.id
-            {where_clause}
-        ''', g_params).fetchone()
+            WHERE {items_where}
+        ''', p_i).fetchone()
 
-        sales = profit_data['total_sales'] or 0
+        sales = sales_data['total_sales'] or 0
         profit = profit_data['total_profit'] or 0
+        cost = profit_data['total_cost'] or 0
         margin = round((profit / sales * 100), 2) if sales > 0 else 0
         result.append({
             'id': g['id'],
             'name': g['name'],
-            'order_count': profit_data['order_count'],
+            'order_count': sales_data['order_count'],
             'total_sales': round(sales, 2),
-            'total_cost': round(profit_data['total_cost'] or 0, 2),
+            'total_cost': round(cost, 2),
             'total_profit': round(profit, 2),
             'profit_margin': margin
         })
 
     result.sort(key=lambda x: x['total_profit'], reverse=True)
     return jsonify(result)
+
+
+@stats_bp.route('/reconciliation/monthly', methods=['GET'])
+def get_monthly_reconciliation():
+    db = get_db()
+    month = request.args.get('month')
+
+    if not month:
+        from datetime import datetime
+        month = datetime.now().strftime('%Y-%m')
+
+    date_filter = f"strftime('%Y-%m', created_at) = ?"
+
+    order_income = db.execute(f'''
+        SELECT COALESCE(SUM(final_amount), 0) as total
+        FROM orders WHERE {date_filter} AND voided = 0
+    ''', (month,)).fetchone()['total']
+
+    restock_expense = db.execute(f'''
+        SELECT COALESCE(SUM(total_cost), 0) as total
+        FROM stock_records WHERE {date_filter} AND voided = 0
+    ''', (month,)).fetchone()['total']
+
+    profit_loss = db.execute(f'''
+        SELECT COALESCE(SUM(total_profit_loss), 0) as total
+        FROM stock_takes WHERE {date_filter}
+    ''', (month,)).fetchone()['total']
+
+    total_profit = db.execute(f'''
+        SELECT
+            COALESCE(SUM(
+                oi.subtotal - oi.quantity * p.cost_price
+                - CASE WHEN o.total_amount > 0
+                       THEN (oi.subtotal / o.total_amount) * o.discount_amount
+                       ELSE 0 END
+            ), 0) as total
+        FROM orders o
+        LEFT JOIN order_items oi ON o.id = oi.order_id
+        LEFT JOIN products p ON oi.product_id = p.id
+        WHERE strftime('%Y-%m', o.created_at) = ? AND o.voided = 0
+    ''', (month,)).fetchone()['total']
+
+    order_count = db.execute(f'''
+        SELECT COUNT(*) as count FROM orders WHERE {date_filter} AND voided = 0
+    ''', (month,)).fetchone()['count']
+
+    restock_count = db.execute(f'''
+        SELECT COUNT(*) as count FROM stock_records WHERE {date_filter} AND voided = 0
+    ''', (month,)).fetchone()['count']
+
+    take_count = db.execute(f'''
+        SELECT COUNT(*) as count FROM stock_takes WHERE {date_filter}
+    ''', (month,)).fetchone()['count']
+
+    net_income = order_income - restock_expense + profit_loss
+
+    return jsonify({
+        'month': month,
+        'order_income': round(order_income, 2),
+        'restock_expense': round(restock_expense, 2),
+        'inventory_profit_loss': round(profit_loss, 2),
+        'total_profit': round(total_profit, 2),
+        'net_income': round(net_income, 2),
+        'order_count': order_count,
+        'restock_count': restock_count,
+        'stock_take_count': take_count
+    })
+
+
+@stats_bp.route('/export/reconciliation', methods=['GET'])
+def export_reconciliation():
+    db = get_db()
+    month = request.args.get('month')
+    if not month:
+        from datetime import datetime
+        month = datetime.now().strftime('%Y-%m')
+
+    summary = get_monthly_reconciliation().get_json()
+
+    date_filter = f"strftime('%Y-%m', o.created_at) = ?"
+    order_rows = db.execute(f'''
+        SELECT o.order_no, o.created_at, g.name as grade_name, c.name as class_name,
+               o.final_amount, o.remark
+        FROM orders o
+        LEFT JOIN grades g ON o.grade_id = g.id
+        LEFT JOIN classes c ON o.class_id = c.id
+        WHERE {date_filter} AND o.voided = 0
+        ORDER BY o.created_at DESC
+    ''', (month,)).fetchall()
+
+    restock_rows = db.execute(f'''
+        SELECT sr.created_at, p.name as product_name, s.name as supplier_name,
+               sr.quantity, sr.unit_cost, sr.total_cost, sr.remark
+        FROM stock_records sr
+        LEFT JOIN products p ON sr.product_id = p.id
+        LEFT JOIN suppliers s ON sr.supplier_id = s.id
+        WHERE strftime('%Y-%m', sr.created_at) = ? AND sr.voided = 0
+        ORDER BY sr.created_at DESC
+    ''', (month,)).fetchall()
+
+    take_rows = db.execute(f'''
+        SELECT st.take_no, st.created_at, st.total_items, st.total_diff,
+               st.total_profit_loss, st.remark
+        FROM stock_takes st
+        WHERE strftime('%Y-%m', st.created_at) = ?
+        ORDER BY st.created_at DESC
+    ''', (month,)).fetchall()
+
+    header = ['月度对账表 - ' + month]
+    rows = [
+        header,
+        ['汇总项', '金额（元）', '备注'],
+        ['订单收入', summary['order_income'], f"{summary['order_count']} 笔订单"],
+        ['补货支出', -summary['restock_expense'], f"{summary['restock_count']} 笔补货"],
+        ['盘盈盘亏', summary['inventory_profit_loss'], f"{summary['stock_take_count']} 次盘点"],
+        ['商品毛利', summary['total_profit'], ''],
+        ['净收益', summary['net_income'], '订单收入-补货支出+盘盈盘亏'],
+        [],
+        ['--- 订单明细 ---'],
+        ['订单号', '时间', '年级', '班级', '实付金额', '备注'],
+        *[[r['order_no'], r['created_at'], r['grade_name'] or '', r['class_name'] or '',
+           r['final_amount'], r['remark'] or ''] for r in order_rows],
+        [],
+        ['--- 补货明细 ---'],
+        ['时间', '商品', '供应商', '数量', '单价', '总费用', '备注'],
+        *[[r['created_at'], r['product_name'] or '', r['supplier_name'] or '',
+           r['quantity'], r['unit_cost'], r['total_cost'], r['remark'] or ''] for r in restock_rows],
+        [],
+        ['--- 盘点明细 ---'],
+        ['盘点单号', '时间', '商品数', '差异件数', '盈亏金额', '备注'],
+        *[[r['take_no'], r['created_at'], r['total_items'], r['total_diff'],
+           r['total_profit_loss'], r['remark'] or ''] for r in take_rows],
+    ]
+
+    return _make_csv_response(['对账表'], rows, f'月度对账_{month}.csv')
 
 
 import csv
@@ -348,6 +518,8 @@ def export_orders():
     db = get_db()
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
+    month = request.args.get('month')
+    raw = request.args.get('__raw') == '1'
 
     query = '''
         SELECT o.order_no, o.created_at, g.name as grade_name, c.name as class_name,
@@ -359,9 +531,12 @@ def export_orders():
         LEFT JOIN activities a ON o.activity_id = a.id
         LEFT JOIN order_items oi ON o.id = oi.order_id
         LEFT JOIN products p ON oi.product_id = p.id
-        WHERE 1=1
+        WHERE o.voided = 0
     '''
     params = []
+    if month:
+        query += ' AND strftime(\'%Y-%m\', o.created_at) = ?'
+        params.append(month)
     if start_date:
         query += ' AND date(o.created_at) >= date(?)'
         params.append(start_date)
@@ -381,7 +556,10 @@ def export_orders():
         r['remark'] or ''
     ] for r in rows]
 
-    fname = f'订单明细_{start_date or "全部"}_至_{end_date or "全部"}.csv'
+    if raw:
+        return jsonify({'header': header, 'rows': data})
+
+    fname = f'订单明细_{month or start_date or "全部"}_至_{end_date or "全部"}.csv'
     return _make_csv_response(header, data, fname)
 
 
@@ -390,6 +568,8 @@ def export_products_sales():
     db = get_db()
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
+    month = request.args.get('month')
+    raw = request.args.get('__raw') == '1'
 
     query = '''
         SELECT p.id, p.name, c.name as category_name,
@@ -405,10 +585,13 @@ def export_products_sales():
         FROM products p
         LEFT JOIN categories c ON p.category_id = c.id
         LEFT JOIN order_items oi ON p.id = oi.product_id
-        LEFT JOIN orders o ON oi.order_id = o.id
+        LEFT JOIN orders o ON oi.order_id = o.id AND o.voided = 0
         WHERE 1=1
     '''
     params = []
+    if month:
+        query += ' AND (o.id IS NULL OR strftime(\'%Y-%m\', o.created_at) = ?)'
+        params.append(month)
     if start_date:
         query += ' AND (o.id IS NULL OR date(o.created_at) >= date(?))'
         params.append(start_date)
@@ -425,7 +608,10 @@ def export_products_sales():
         round(r['total_profit'] or 0, 2)
     ] for r in rows]
 
-    fname = f'商品销量_{start_date or "全部"}_至_{end_date or "全部"}.csv'
+    if raw:
+        return jsonify({'header': header, 'rows': data})
+
+    fname = f'商品销量_{month or start_date or "全部"}_至_{end_date or "全部"}.csv'
     return _make_csv_response(header, data, fname)
 
 
@@ -434,16 +620,21 @@ def export_restocks():
     db = get_db()
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
+    month = request.args.get('month')
+    raw = request.args.get('__raw') == '1'
 
     query = '''
         SELECT sr.created_at, p.name as product_name, s.name as supplier_name,
-               sr.quantity, sr.unit_cost, sr.total_cost, sr.remark
+               sr.quantity, sr.unit_cost, sr.total_cost, sr.remark, sr.id
         FROM stock_records sr
         LEFT JOIN products p ON sr.product_id = p.id
         LEFT JOIN suppliers s ON sr.supplier_id = s.id
-        WHERE 1=1
+        WHERE sr.voided = 0
     '''
     params = []
+    if month:
+        query += ' AND strftime(\'%Y-%m\', sr.created_at) = ?'
+        params.append(month)
     if start_date:
         query += ' AND date(sr.created_at) >= date(?)'
         params.append(start_date)
@@ -456,8 +647,12 @@ def export_restocks():
     header = ['补货时间', '商品名称', '供应商', '补货数量', '进货单价', '总费用', '备注']
     data = [[
         r['created_at'], r['product_name'] or '', r['supplier_name'] or '',
-        r['quantity'], r['unit_cost'], r['total_cost'], r['remark'] or ''
+        r['quantity'], r['unit_cost'], r['total_cost'], r['remark'] or '', r['id']
     ] for r in rows]
 
-    fname = f'补货明细_{start_date or "全部"}_至_{end_date or "全部"}.csv'
-    return _make_csv_response(header, data, fname)
+    if raw:
+        return jsonify({'header': header, 'rows': data})
+
+    clean_data = [[d[0], d[1], d[2], d[3], d[4], d[5], d[6]] for d in data]
+    fname = f'补货明细_{month or start_date or "全部"}_至_{end_date or "全部"}.csv'
+    return _make_csv_response(header[:-1], clean_data, fname)

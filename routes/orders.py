@@ -261,9 +261,9 @@ def get_orders():
         LEFT JOIN grades g ON o.grade_id = g.id
         LEFT JOIN classes c ON o.class_id = c.id
         LEFT JOIN activities a ON o.activity_id = a.id
-        WHERE 1=1
+        WHERE o.voided = 0
     '''
-    count_query = 'SELECT COUNT(*) as total FROM orders o WHERE 1=1'
+    count_query = 'SELECT COUNT(*) as total FROM orders o WHERE o.voided = 0'
     params = []
 
     if order_type:
@@ -295,6 +295,39 @@ def get_orders():
     })
 
 
+@orders_bp.route('/<int:order_id>/void', methods=['POST'])
+def void_order(order_id):
+    db = get_db()
+    data = request.json
+    reason = data.get('reason', '')
+
+    order = db.execute('SELECT * FROM orders WHERE id = ? AND voided = 0', (order_id,)).fetchone()
+    if not order:
+        return jsonify({'error': '订单不存在或已作废'}), 404
+
+    items = db.execute('''
+        SELECT oi.*, p.name as product_name
+        FROM order_items oi
+        LEFT JOIN products p ON oi.product_id = p.id
+        WHERE oi.order_id = ?
+    ''', (order_id,)).fetchall()
+
+    for item in items:
+        db.execute(
+            'UPDATE products SET stock = stock + ? WHERE id = ?',
+            (item['quantity'], item['product_id'])
+        )
+
+    db.execute('''
+        UPDATE orders
+        SET voided = 1, voided_at = CURRENT_TIMESTAMP, void_reason = ?
+        WHERE id = ?
+    ''', (reason, order_id))
+    db.commit()
+
+    return jsonify({'message': '已作废，库存已回滚'})
+
+
 @orders_bp.route('/<int:order_id>', methods=['GET'])
 def get_order(order_id):
     db = get_db()
@@ -307,11 +340,11 @@ def get_order(order_id):
         LEFT JOIN grades g ON o.grade_id = g.id
         LEFT JOIN classes c ON o.class_id = c.id
         LEFT JOIN activities a ON o.activity_id = a.id
-        WHERE o.id = ?
+        WHERE o.id = ? AND o.voided = 0
     ''', (order_id,)).fetchone()
 
     if not order:
-        return jsonify({'error': '订单不存在'}), 404
+        return jsonify({'error': '订单不存在或已作废'}), 404
 
     items = db.execute('''
         SELECT oi.*, p.name as product_name

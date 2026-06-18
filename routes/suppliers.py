@@ -15,7 +15,7 @@ def get_db():
 @suppliers_bp.route('', methods=['GET'])
 def get_suppliers():
     db = get_db()
-    keyword = request.args.get('keyword', '')
+    keyword = request.args.get('keyword', '') or request.args.get('search', '')
     query = 'SELECT * FROM suppliers WHERE 1=1'
     params = []
     if keyword:
@@ -38,14 +38,14 @@ def get_supplier(supplier_id):
             COUNT(*) as restock_count,
             COALESCE(SUM(total_cost), 0) as total_cost,
             MAX(created_at) as last_restock_at
-        FROM stock_records WHERE supplier_id = ?
+        FROM stock_records WHERE supplier_id = ? AND voided = 0
     ''', (supplier_id,)).fetchone()
 
     recent_records = db.execute('''
         SELECT sr.*, p.name as product_name
         FROM stock_records sr
         LEFT JOIN products p ON sr.product_id = p.id
-        WHERE sr.supplier_id = ?
+        WHERE sr.supplier_id = ? AND sr.voided = 0
         ORDER BY sr.created_at DESC
         LIMIT 10
     ''', (supplier_id,)).fetchall()

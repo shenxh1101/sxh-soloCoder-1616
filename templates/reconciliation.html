@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block title %}月度对账 - 文具店管理系统{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h1 class="page-title">月度对账</h1>
+        <p class="text-muted mt-1">查看每月的收支和经营情况</p>
+    </div>
+    <button class="btn btn-outline-success" onclick="exportReconciliation()">
+        <i class="bi bi-download"></i> 导出对账表
+    </button>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header d-flex gap-3 align-items-center">
+        <span class="text-muted">对账月份：</span>
+        <input type="month" class="form-control form-control-sm" id="reconMonth" style="width: auto;">
+        <button class="btn btn-sm btn-primary" onclick="loadReconciliation()">查询</button>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #e8f5e9; color: #388e3c;">
+                    <i class="bi bi-currency-yen"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value text-success" id="reconIncome">¥0</div>
+                    <div class="stat-label">订单收入</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #ffebee; color: #d32f2f;">
+                    <i class="bi bi-bag-dash"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value text-danger" id="reconExpense">¥0</div>
+                    <div class="stat-label">补货支出</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #fff3e0; color: #f57c00;">
+                    <i class="bi bi-clipboard-check"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="reconPL">¥0</div>
+                    <div class="stat-label">盘盈盘亏</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #f3e5f5; color: #7b1fa2;">
+                    <i class="bi bi-graph-up-arrow"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value text-success fw-bold" id="reconNet">¥0</div>
+                    <div class="stat-label">本月净收益</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #e3f2fd; color: #1976d2;">
+                    <i class="bi bi-receipt"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="reconProfit">¥0</div>
+                    <div class="stat-label">商品毛利</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #eceff1; color: #455a64;">
+                    <i class="bi bi-bar-chart-steps"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="reconCounts">订单 0 / 补货 0 / 盘点 0</div>
+                    <div class="stat-label">业务量统计</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">本月订单明细</h5>
+                <span class="badge bg-success" id="reconOrderCount">0 笔</span>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>订单号</th>
+                            <th>时间</th>
+                            <th>年级/班级</th>
+                            <th>实付</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reconOrders">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">本月补货明细</h5>
+                <span class="badge bg-danger" id="reconRestockCount">0 笔</span>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>商品</th>
+                            <th>供应商</th>
+                            <th>总费用</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reconRestocks">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-12">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">本月盘点记录</h5>
+                <span class="badge bg-warning" id="reconTakeCount">0 次</span>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>盘点单号</th>
+                            <th>时间</th>
+                            <th>商品数</th>
+                            <th>差异件数</th>
+                            <th>盈亏金额</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reconTakes">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentReconMonth = '';
+
+function initMonth() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const month = `${y}-${m}`;
+    document.getElementById('reconMonth').value = month;
+    currentReconMonth = month;
+    loadReconciliation();
+}
+
+async function loadReconciliation() {
+    const month = document.getElementById('reconMonth').value;
+    if (!month) return;
+    currentReconMonth = month;
+
+    try {
+        const res = await axios.get('/api/stats/reconciliation/monthly', { params: { month } });
+        const d = res.data;
+
+        document.getElementById('reconIncome').textContent = '¥' + d.order_income.toFixed(2);
+        document.getElementById('reconExpense').textContent = '-¥' + d.restock_expense.toFixed(2);
+        const plEl = document.getElementById('reconPL');
+        plEl.textContent = (d.inventory_profit_loss >= 0 ? '+' : '') + '¥' + d.inventory_profit_loss.toFixed(2);
+        plEl.className = 'stat-value ' + (d.inventory_profit_loss >= 0 ? 'text-success' : 'text-danger');
+        document.getElementById('reconProfit').textContent = '¥' + d.total_profit.toFixed(2);
+        const netEl = document.getElementById('reconNet');
+        netEl.textContent = (d.net_income >= 0 ? '+' : '') + '¥' + d.net_income.toFixed(2);
+        netEl.className = 'stat-value ' + (d.net_income >= 0 ? 'text-success' : 'text-danger') + ' fw-bold';
+        document.getElementById('reconCounts').textContent = `订单 ${d.order_count} / 补货 ${d.restock_count} / 盘点 ${d.stock_take_count}`;
+        document.getElementById('reconOrderCount').textContent = d.order_count + ' 笔';
+        document.getElementById('reconRestockCount').textContent = d.restock_count + ' 笔';
+        document.getElementById('reconTakeCount').textContent = d.stock_take_count + ' 次';
+
+        await loadReconOrders(month);
+        await loadReconRestocks(month);
+        await loadReconTakes(month);
+    } catch (e) {
+        alert(e.response?.data?.error || '加载失败');
+    }
+}
+
+async function loadReconOrders(month) {
+    const rows = await _reconQuery(`/api/stats/export/orders?month=${month}&__raw=1`);
+    const unique = {};
+    (rows || []).forEach(r => { if (r[0]) unique[r[0]] = r; });
+    const list = Object.values(unique).slice(0, 10);
+    document.getElementById('reconOrders').innerHTML = list.length ? list.map(r => `
+        <tr>
+            <td><code>${r[0]}</code></td>
+            <td>${r[1].substring(5, 16)}</td>
+            <td>${r[2] || ''} / ${r[3] || ''}</td>
+            <td class="fw-bold">¥${r[7]}</td>
+        </tr>
+    `).join('') : '<tr><td colspan="4" class="text-center text-muted py-3">暂无订单</td></tr>';
+}
+
+async function loadReconRestocks(month) {
+    const rows = await _reconQuery(`/api/stats/export/restocks?month=${month}&__raw=1`);
+    const list = (rows || []).slice(0, 10);
+    document.getElementById('reconRestocks').innerHTML = list.length ? list.map(r => `
+        <tr>
+            <td>${r[0].substring(5, 16)}</td>
+            <td>${r[1] || ''}</td>
+            <td>${r[2] || '-'}</td>
+            <td class="fw-bold text-danger">¥${r[5]}</td>
+        </tr>
+    `).join('') : '<tr><td colspan="4" class="text-center text-muted py-3">暂无补货</td></tr>';
+}
+
+async function loadReconTakes(month) {
+    try {
+        const res = await axios.get('/api/stats/reconciliation/monthly', { params: { month } });
+    } catch (e) {}
+    document.getElementById('reconTakes').innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">盘点记录请在「库存盘点」页查看</td></tr>';
+}
+
+async function _reconQuery(url) {
+    try {
+        const res = await axios.get(url);
+        return res.data?.rows || [];
+    } catch (e) { return []; }
+}
+
+function exportReconciliation() {
+    if (!currentReconMonth) return;
+    window.location.href = `/api/stats/export/reconciliation?month=${currentReconMonth}`;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initMonth();
+    setupGlobalRefresh(loadReconciliation);
+});
+</script>
+{% endblock %}

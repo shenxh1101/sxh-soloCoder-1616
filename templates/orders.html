@@ -446,6 +446,9 @@ async function loadOrders() {
                     <button class="btn btn-sm btn-outline-primary" onclick="viewOrder(${o.id})">
                         <i class="bi bi-eye"></i> 详情
                     </button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="voidOrder(${o.id})">
+                        <i class="bi bi-x-circle"></i> 作废
+                    </button>
                 </td>
             </tr>
         `).join('') || '<tr><td colspan="9" class="text-center text-muted py-4">暂无订单</td></tr>';
@@ -497,6 +500,20 @@ function exportOrders() {
     if (end) params.end_date = end;
     const qs = new URLSearchParams(params).toString();
     window.location.href = `/api/stats/export/orders${qs ? '?' + qs : ''}`;
+}
+
+async function voidOrder(orderId) {
+    const reason = prompt('请输入作废原因：', '误操作');
+    if (reason === null) return;
+    if (!confirm('确定要作废这个订单吗？库存会相应恢复。')) return;
+    try {
+        await axios.post(`/api/orders/${orderId}/void`, { reason });
+        notifyDataChanged();
+        loadOrders();
+        alert('已作废，库存已恢复');
+    } catch (e) {
+        alert(e.response?.data?.error || '作废失败');
+    }
 }
 
 async function viewOrder(id) {

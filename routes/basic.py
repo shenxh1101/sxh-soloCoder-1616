@@ -36,3 +36,8 @@ def suppliers_page():
 @basic_bp.route('/inventory')
 def inventory_page():
     return render_template('inventory.html')
+
+
+@basic_bp.route('/reconciliation')
+def reconciliation_page():
+    return render_template('reconciliation.html')

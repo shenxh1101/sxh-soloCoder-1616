@@ -155,6 +155,59 @@ def get_low_stock_count():
     return jsonify({'count': result['count']})
 
 
+@products_bp.route('/restock-suggestions', methods=['GET'])
+def get_restock_suggestions():
+    db = get_db()
+    days = request.args.get('days', 30, type=int)
+
+    products = db.execute('''
+        SELECT p.id, p.name, p.stock, p.cost_price, p.sell_price, p.warning_threshold,
+               c.name as category_name,
+               COALESCE((
+                   SELECT SUM(oi.quantity)
+                   FROM order_items oi
+                   JOIN orders o ON oi.order_id = o.id
+                   WHERE oi.product_id = p.id AND o.voided = 0
+                     AND date(o.created_at) >= date('now', '-' || ? || ' days')
+               ), 0) as recent_sales
+        FROM products p
+        LEFT JOIN categories c ON p.category_id = c.id
+        WHERE p.stock <= p.warning_threshold
+        ORDER BY recent_sales DESC, p.stock ASC
+    ''', (days,)).fetchall()
+
+    result = []
+    for p in products:
+        daily_rate = p['recent_sales'] / days if days > 0 else 0
+        suggested = max(p['warning_threshold'] * 2 - p['stock'], int(daily_rate * 14))
+        suggested = max(suggested, 1)
+
+        last_supplier = db.execute('''
+            SELECT s.id, s.name
+            FROM stock_records sr
+            LEFT JOIN suppliers s ON sr.supplier_id = s.id
+            WHERE sr.product_id = ? AND sr.voided = 0
+            ORDER BY sr.created_at DESC LIMIT 1
+        ''', (p['id'],)).fetchone()
+
+        result.append({
+            'id': p['id'],
+            'name': p['name'],
+            'category_name': p['category_name'],
+            'stock': p['stock'],
+            'warning_threshold': p['warning_threshold'],
+            'recent_sales': p['recent_sales'],
+            'daily_rate': round(daily_rate, 2),
+            'suggested_quantity': suggested,
+            'cost_price': p['cost_price'],
+            'suggested_cost': round(suggested * p['cost_price'], 2),
+            'last_supplier_id': last_supplier['id'] if last_supplier else None,
+            'last_supplier_name': last_supplier['name'] if last_supplier else None
+        })
+
+    return jsonify(result)
+
+
 @products_bp.route('/<int:product_id>/restock', methods=['POST'])
 def restock_product(product_id):
     db = get_db()
@@ -165,12 +218,23 @@ def restock_product(product_id):
         return jsonify({'error': '商品不存在'}), 404
 
     quantity = data.get('quantity', 0)
-    unit_cost = data.get('unit_cost', product['cost_price'])
+    unit_cost = data.get('unit_cost')
     supplier_id = data.get('supplier_id')
     remark = data.get('remark', '')
 
     if quantity <= 0:
-        return jsonify({'error': '补货数量必须大于0'}), 400
+        return jsonify({'error': '补货数量必须大于 0'}), 400
+
+    if unit_cost is None or unit_cost == '' or (isinstance(unit_cost, (int, float)) and unit_cost < 0):
+        return jsonify({'error': '请填写有效的进货单价（不能小于 0）'}), 400
+
+    try:
+        unit_cost = float(unit_cost)
+    except (ValueError, TypeError):
+        return jsonify({'error': '进货单价必须是数字'}), 400
+
+    if unit_cost < 0:
+        return jsonify({'error': '进货单价不能为负数'}), 400
 
     if supplier_id is not None:
         supplier = db.execute('SELECT id FROM suppliers WHERE id = ?', (supplier_id,)).fetchone()
@@ -204,6 +268,37 @@ def restock_product(product_id):
     }), 201
 
 
+@products_bp.route('/restock/<int:record_id>/void', methods=['POST'])
+def void_restock(record_id):
+    db = get_db()
+    data = request.json
+    reason = data.get('reason', '')
+
+    record = db.execute('''
+        SELECT * FROM stock_records WHERE id = ? AND voided = 0
+    ''', (record_id,)).fetchone()
+    if not record:
+        return jsonify({'error': '补货记录不存在或已作废'}), 404
+
+    product = db.execute('SELECT * FROM products WHERE id = ?', (record['product_id'],)).fetchone()
+    if not product:
+        return jsonify({'error': '商品不存在'}), 404
+
+    if product['stock'] < record['quantity']:
+        return jsonify({'error': f'库存不足，当前库存 {product["stock"]}，需要回滚 {record["quantity"]}'}), 400
+
+    db.execute('UPDATE products SET stock = stock - ? WHERE id = ?',
+               (record['quantity'], record['product_id']))
+    db.execute('''
+        UPDATE stock_records
+        SET voided = 1, voided_at = CURRENT_TIMESTAMP, void_reason = ?
+        WHERE id = ?
+    ''', (reason, record_id))
+    db.commit()
+
+    return jsonify({'message': '已作废，库存已回滚'})
+
+
 @products_bp.route('/<int:product_id>/stock-records', methods=['GET'])
 def get_stock_records(product_id):
     db = get_db()
@@ -215,7 +310,7 @@ def get_stock_records(product_id):
         SELECT sr.*, s.name as supplier_name
         FROM stock_records sr
         LEFT JOIN suppliers s ON sr.supplier_id = s.id
-        WHERE sr.product_id = ?
+        WHERE sr.product_id = ? AND sr.voided = 0
         ORDER BY sr.created_at DESC
         LIMIT 20
     ''', (product_id,)).fetchall()
