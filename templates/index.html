@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}仪表盘 - 文具店管理系统{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">仪表盘</h1>
+    <p class="text-muted mt-1">欢迎使用文具店库存与采购管理系统</p>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #e3f2fd; color: #1976d2;">
+                    <i class="bi bi-receipt"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="todayOrders">0</div>
+                    <div class="stat-label">今日订单</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #e8f5e9; color: #388e3c;">
+                    <i class="bi bi-currency-yen"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="todaySales">¥0</div>
+                    <div class="stat-label">今日销售额</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #fff3e0; color: #f57c00;">
+                    <i class="bi bi-box-seam"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="totalProducts">0</div>
+                    <div class="stat-label">商品总数</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #ffebee; color: #d32f2f;">
+                    <i class="bi bi-exclamation-triangle"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="lowStockCount">0</div>
+                    <div class="stat-label">库存预警</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">销售趋势</h5>
+                <select class="form-select form-select-sm" id="trendDays" style="width: auto;" onchange="loadSalesTrend()">
+                    <option value="7">近7天</option>
+                    <option value="30">近30天</option>
+                    <option value="90">近90天</option>
+                </select>
+            </div>
+            <div class="card-body">
+                <canvas id="salesTrendChart" height="250"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">分类销售占比</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="categoryPieChart" height="250"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">畅销商品TOP10</h5>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>排名</th>
+                            <th>商品名称</th>
+                            <th>分类</th>
+                            <th>销量</th>
+                        </tr>
+                    </thead>
+                    <tbody id="topProductsTable">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">库存预警商品</h5>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>商品名称</th>
+                            <th>分类</th>
+                            <th>当前库存</th>
+                            <th>预警值</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lowStockTable">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let salesChart = null;
+let categoryChart = null;
+
+async function loadOverview() {
+    try {
+        const res = await axios.get('/api/stats/overview');
+        const data = res.data;
+        document.getElementById('todayOrders').textContent = data.today_orders;
+        document.getElementById('todaySales').textContent = '¥' + data.today_sales;
+        document.getElementById('totalProducts').textContent = data.total_products;
+        document.getElementById('lowStockCount').textContent = data.low_stock_count;
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+async function loadSalesTrend() {
+    try {
+        const days = document.getElementById('trendDays').value;
+        const res = await axios.get(`/api/stats/sales-trend?days=${days}`);
+        const data = res.data;
+        const labels = data.map(d => d.date.slice(5));
+        const values = data.map(d => d.total_sales);
+
+        if (salesChart) salesChart.destroy();
+        const ctx = document.getElementById('salesTrendChart').getContext('2d');
+        salesChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '销售额',
+                    data: values,
+                    borderColor: '#667eea',
+                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+async function loadCategoryStats() {
+    try {
+        const res = await axios.get('/api/stats/by-category');
+        const data = res.data.filter(d => d.total_sales > 0);
+        const labels = data.map(d => d.name);
+        const values = data.map(d => d.total_sales);
+        const colors = ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b'];
+
+        if (categoryChart) categoryChart.destroy();
+        const ctx = document.getElementById('categoryPieChart').getContext('2d');
+        categoryChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: colors.slice(0, labels.length),
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+async function loadTopProducts() {
+    try {
+        const res = await axios.get('/api/stats/top-products?limit=10');
+        const data = res.data;
+        const tbody = document.getElementById('topProductsTable');
+        tbody.innerHTML = data.map((p, i) => `
+            <tr>
+                <td><span class="badge ${i < 3 ? 'bg-warning' : 'bg-secondary'}">${i + 1}</span></td>
+                <td>${p.name}</td>
+                <td><span class="badge bg-light text-dark">${p.category_name}</span></td>
+                <td>${p.total_quantity || 0}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="4" class="text-center text-muted">暂无数据</td></tr>';
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+async function loadLowStock() {
+    try {
+        const res = await axios.get('/api/products?low_stock=true');
+        const data = res.data;
+        const tbody = document.getElementById('lowStockTable');
+        tbody.innerHTML = data.map(p => `
+            <tr>
+                <td>${p.name}</td>
+                <td><span class="badge bg-light text-dark">${p.category_name}</span></td>
+                <td class="low-stock">${p.stock}</td>
+                <td>${p.warning_threshold}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="4" class="text-center text-muted">暂无预警商品</td></tr>';
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadOverview();
+    loadSalesTrend();
+    loadCategoryStats();
+    loadTopProducts();
+    loadLowStock();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% block title %}统计报表 - 文具店管理系统{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">统计报表</h1>
+    <p class="text-muted mt-1">查看销售数据和采购分析</p>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">
+        <div class="d-flex align-items-center gap-3">
+            <span class="text-muted">时间范围：</span>
+            <input type="date" class="form-control form-control-sm" id="statStartDate" style="width: auto;" onchange="loadAllStats()">
+            <span class="text-muted">至</span>
+            <input type="date" class="form-control form-control-sm" id="statEndDate" style="width: auto;" onchange="loadAllStats()">
+            <button class="btn btn-sm btn-outline-secondary" onclick="resetStatDate()">重置</button>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #e3f2fd; color: #1976d2;">
+                    <i class="bi bi-receipt"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="statOrderCount">0</div>
+                    <div class="stat-label">订单总数</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #e8f5e9; color: #388e3c;">
+                    <i class="bi bi-currency-yen"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="statTotalSales">¥0</div>
+                    <div class="stat-label">销售总额</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #fff3e0; color: #f57c00;">
+                    <i class="bi bi-box-seam"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value" id="statTotalItems">0</div>
+                    <div class="stat-label">销售商品数</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">商品销量排行</h5>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>排名</th>
+                            <th>商品名称</th>
+                            <th>分类</th>
+                            <th>销量</th>
+                            <th>销售额</th>
+                        </tr>
+                    </thead>
+                    <tbody id="topProductsStats">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">各年级采购量</h5>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>排名</th>
+                            <th>年级</th>
+                            <th>订单数</th>
+                            <th>采购数量</th>
+                            <th>采购金额</th>
+                        </tr>
+                    </thead>
+                    <tbody id="gradeStats">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-12">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">分类销售统计</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="categoryBarChart" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let categoryBarChart = null;
+
+function getStatParams() {
+    const params = {};
+    const start = document.getElementById('statStartDate').value;
+    const end = document.getElementById('statEndDate').value;
+    if (start) params.start_date = start;
+    if (end) params.end_date = end;
+    return params;
+}
+
+function resetStatDate() {
+    document.getElementById('statStartDate').value = '';
+    document.getElementById('statEndDate').value = '';
+    loadAllStats();
+}
+
+async function loadTopProducts() {
+    try {
+        const params = { ...getStatParams(), limit: 10 };
+        const res = await axios.get('/api/stats/top-products', { params });
+        const data = res.data;
+        const tbody = document.getElementById('topProductsStats');
+        tbody.innerHTML = data.map((p, i) => `
+            <tr>
+                <td><span class="badge ${i < 3 ? 'bg-warning' : 'bg-secondary'}">${i + 1}</span></td>
+                <td>${p.name}</td>
+                <td><span class="badge bg-light text-dark">${p.category_name}</span></td>
+                <td>${p.total_quantity || 0}</td>
+                <td>¥${(p.total_sales || 0).toFixed(2)}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="5" class="text-center text-muted">暂无数据</td></tr>';
+    } catch (e) { console.error(e); }
+}
+
+async function loadGradeStats() {
+    try {
+        const res = await axios.get('/api/stats/by-grade', { params: getStatParams() });
+        const data = res.data;
+        const tbody = document.getElementById('gradeStats');
+        tbody.innerHTML = data.map((g, i) => `
+            <tr>
+                <td><span class="badge ${i < 3 ? 'bg-warning' : 'bg-secondary'}">${i + 1}</span></td>
+                <td>${g.name}</td>
+                <td>${g.order_count || 0}</td>
+                <td>${g.total_quantity || 0}</td>
+                <td>¥${(g.total_sales || 0).toFixed(2)}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="5" class="text-center text-muted">暂无数据</td></tr>';
+    } catch (e) { console.error(e); }
+}
+
+async function loadCategoryStats() {
+    try {
+        const res = await axios.get('/api/stats/by-category', { params: getStatParams() });
+        const data = res.data;
+        const labels = data.map(d => d.name);
+        const values = data.map(d => d.total_sales || 0);
+        const quantities = data.map(d => d.total_quantity || 0);
+
+        if (categoryBarChart) categoryBarChart.destroy();
+        const ctx = document.getElementById('categoryBarChart').getContext('2d');
+        categoryBarChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: '销售额（元）',
+                        data: values,
+                        backgroundColor: 'rgba(102, 126, 234, 0.7)',
+                        borderRadius: 6
+                    },
+                    {
+                        label: '销量（件）',
+                        data: quantities,
+                        backgroundColor: 'rgba(118, 75, 162, 0.7)',
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { position: 'top' } },
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    } catch (e) { console.error(e); }
+}
+
+async function loadSummaryStats() {
+    try {
+        const topRes = await axios.get('/api/stats/top-products', { params: getStatParams() });
+        const gradeRes = await axios.get('/api/stats/by-grade', { params: getStatParams() });
+        
+        const topProducts = topRes.data;
+        const grades = gradeRes.data;
+        
+        const totalItems = topProducts.reduce((sum, p) => sum + (p.total_quantity || 0), 0);
+        const totalSales = topProducts.reduce((sum, p) => sum + (p.total_sales || 0), 0);
+        const orderCount = grades.reduce((sum, g) => sum + (g.order_count || 0), 0);
+        
+        document.getElementById('statOrderCount').textContent = orderCount;
+        document.getElementById('statTotalSales').textContent = '¥' + totalSales.toFixed(2);
+        document.getElementById('statTotalItems').textContent = totalItems;
+    } catch (e) { console.error(e); }
+}
+
+function loadAllStats() {
+    loadTopProducts();
+    loadGradeStats();
+    loadCategoryStats();
+    loadSummaryStats();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadAllStats();
+});
+</script>
+{% endblock %}

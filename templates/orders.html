@@ -1,0 +1,520 @@
+{% extends "base.html" %}
+{% block title %}订单管理 - 文具店管理系统{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h1 class="page-title">订单管理</h1>
+        <p class="text-muted mt-1">管理班级批量采购订单</p>
+    </div>
+    <button class="btn btn-primary" onclick="openOrderModal()">
+        <i class="bi bi-plus-lg"></i> 新建订单
+    </button>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="d-flex gap-2">
+            <select class="form-select" id="orderTypeFilter" style="width: 150px;" onchange="loadOrders()">
+                <option value="">全部类型</option>
+                <option value="class">班级采购</option>
+                <option value="retail">零售</option>
+            </select>
+            <input type="date" class="form-control" id="startDate" onchange="loadOrders()">
+            <span class="d-flex align-items-center text-muted">至</span>
+            <input type="date" class="form-control" id="endDate" onchange="loadOrders()">
+            <button class="btn btn-outline-secondary" onclick="resetFilters()">
+                <i class="bi bi-arrow-clockwise"></i> 重置
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>订单号</th>
+                    <th>年级/班级</th>
+                    <th>活动</th>
+                    <th>商品总数</th>
+                    <th>原价</th>
+                    <th>折扣</th>
+                    <th>实付</th>
+                    <th>下单时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="ordersTable">
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer">
+        <nav>
+            <ul class="pagination justify-content-center mb-0" id="pagination">
+            </ul>
+        </nav>
+    </div>
+</div>
+
+<div class="modal fade" id="orderModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">新建班级采购订单</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">年级</label>
+                        <select class="form-select" id="orderGrade" onchange="loadClasses()">
+                            <option value="">请选择年级</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">班级</label>
+                        <select class="form-select" id="orderClass">
+                            <option value="">请选择班级</option>
+                        </select>
+                        <button class="btn btn-sm btn-link p-0 mt-1" onclick="showAddClass()">+ 添加新班级</button>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">关联活动</label>
+                        <select class="form-select" id="orderActivity">
+                            <option value="">无</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">添加商品</label>
+                    <div class="d-flex gap-2">
+                        <select class="form-select" id="addProductSelect" style="flex: 2;">
+                            <option value="">请选择商品</option>
+                        </select>
+                        <input type="number" class="form-control" id="addProductQty" value="1" min="1" style="flex: 1;">
+                        <button class="btn btn-outline-primary" onclick="addOrderItem()">
+                            <i class="bi bi-plus"></i> 添加
+                        </button>
+                    </div>
+                </div>
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <h6 class="mb-0">订单商品</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm mb-0">
+                            <thead>
+                                <tr>
+                                    <th>商品名称</th>
+                                    <th>单价</th>
+                                    <th>数量</th>
+                                    <th>小计</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="orderItemsTable">
+                                <tr><td colspan="5" class="text-center text-muted py-3">暂无商品</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-8"></div>
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>商品总价：</span>
+                            <span id="orderTotalAmount">¥0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2 text-success">
+                            <span>优惠折扣：</span>
+                            <span id="orderDiscountAmount">-¥0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted" id="discountRule">无折扣</span>
+                        </div>
+                        <hr>
+                        <div class="d-flex justify-content-between">
+                            <strong>应付金额：</strong>
+                            <strong class="text-danger fs-5" id="orderFinalAmount">¥0.00</strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">备注</label>
+                    <textarea class="form-control" id="orderRemark" rows="2" placeholder="选填"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="submitOrder()">提交订单</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="orderDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">订单详情</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="orderDetailBody">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addClassModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">添加班级</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">年级</label>
+                    <select class="form-select" id="newClassGrade">
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">班级名称</label>
+                    <input type="text" class="form-control" id="newClassName" placeholder="例如：1班">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="addClass()">添加</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let orderModal = null;
+let orderDetailModal = null;
+let addClassModal = null;
+let orderItems = [];
+let currentPage = 1;
+const perPage = 20;
+
+async function loadGrades() {
+    try {
+        const res = await axios.get('/api/orders/grades');
+        const grades = res.data;
+        const gradeSel = document.getElementById('orderGrade');
+        const newGradeSel = document.getElementById('newClassGrade');
+        grades.forEach(g => {
+            gradeSel.innerHTML += `<option value="${g.id}">${g.name}</option>`;
+            newGradeSel.innerHTML += `<option value="${g.id}">${g.name}</option>`;
+        });
+    } catch (e) { console.error(e); }
+}
+
+async function loadClasses() {
+    const gradeId = document.getElementById('orderGrade').value;
+    const classSel = document.getElementById('orderClass');
+    classSel.innerHTML = '<option value="">请选择班级</option>';
+    if (!gradeId) return;
+    try {
+        const res = await axios.get(`/api/orders/classes?grade_id=${gradeId}`);
+        res.data.forEach(c => {
+            classSel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+        });
+    } catch (e) { console.error(e); }
+}
+
+async function loadActivitiesForOrder() {
+    try {
+        const res = await axios.get('/api/activities');
+        const sel = document.getElementById('orderActivity');
+        res.data.forEach(a => {
+            sel.innerHTML += `<option value="${a.id}">${a.name}</option>`;
+        });
+    } catch (e) { console.error(e); }
+}
+
+async function loadProductsForOrder() {
+    try {
+        const res = await axios.get('/api/products');
+        const sel = document.getElementById('addProductSelect');
+        sel.innerHTML = '<option value="">请选择商品</option>';
+        res.data.forEach(p => {
+            sel.innerHTML += `<option value="${p.id}" data-price="${p.sell_price}" data-stock="${p.stock}">${p.name} (库存:${p.stock}, ¥${p.sell_price.toFixed(2)})</option>`;
+        });
+    } catch (e) { console.error(e); }
+}
+
+function addOrderItem() {
+    const sel = document.getElementById('addProductSelect');
+    const productId = sel.value;
+    if (!productId) { alert('请选择商品'); return; }
+    const option = sel.options[sel.selectedIndex];
+    const price = parseFloat(option.dataset.price);
+    const stock = parseInt(option.dataset.stock);
+    const name = option.text.split(' (')[0];
+    const qty = parseInt(document.getElementById('addProductQty').value) || 1;
+
+    if (qty <= 0) { alert('数量必须大于0'); return; }
+    if (qty > stock) { alert(`库存不足，当前库存: ${stock}`); return; }
+
+    const existing = orderItems.find(i => i.product_id == productId);
+    if (existing) {
+        const newQty = existing.quantity + qty;
+        if (newQty > stock) { alert(`库存不足，当前库存: ${stock}`); return; }
+        existing.quantity = newQty;
+        existing.subtotal = existing.unit_price * newQty;
+    } else {
+        orderItems.push({
+            product_id: parseInt(productId),
+            product_name: name,
+            unit_price: price,
+            quantity: qty,
+            subtotal: price * qty
+        });
+    }
+    renderOrderItems();
+    calculateOrder();
+    document.getElementById('addProductQty').value = 1;
+    sel.value = '';
+}
+
+function removeOrderItem(index) {
+    orderItems.splice(index, 1);
+    renderOrderItems();
+    calculateOrder();
+}
+
+function updateItemQty(index, qty) {
+    const item = orderItems[index];
+    const sel = document.getElementById('addProductSelect');
+    const option = Array.from(sel.options).find(o => parseInt(o.value) === item.product_id);
+    const stock = option ? parseInt(option.dataset.stock) : 999;
+    if (qty > stock) { alert(`库存不足，当前库存: ${stock}`); renderOrderItems(); return; }
+    if (qty <= 0) { removeOrderItem(index); return; }
+    item.quantity = qty;
+    item.subtotal = item.unit_price * qty;
+    calculateOrder();
+}
+
+function renderOrderItems() {
+    const tbody = document.getElementById('orderItemsTable');
+    if (orderItems.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">暂无商品</td></tr>';
+        return;
+    }
+    tbody.innerHTML = orderItems.map((item, idx) => `
+        <tr>
+            <td>${item.product_name}</td>
+            <td>¥${item.unit_price.toFixed(2)}</td>
+            <td><input type="number" class="form-control form-control-sm" style="width: 80px;" 
+                       value="${item.quantity}" min="1" onchange="updateItemQty(${idx}, parseInt(this.value) || 0)"></td>
+            <td>¥${item.subtotal.toFixed(2)}</td>
+            <td><button class="btn btn-sm btn-outline-danger" onclick="removeOrderItem(${idx})">
+                <i class="bi bi-trash"></i></button></td>
+        </tr>
+    `).join('');
+}
+
+async function calculateOrder() {
+    if (orderItems.length === 0) {
+        document.getElementById('orderTotalAmount').textContent = '¥0.00';
+        document.getElementById('orderDiscountAmount').textContent = '-¥0.00';
+        document.getElementById('orderFinalAmount').textContent = '¥0.00';
+        document.getElementById('discountRule').textContent = '无折扣';
+        return;
+    }
+    try {
+        const res = await axios.post('/api/orders/calculate', { items: orderItems });
+        const data = res.data;
+        document.getElementById('orderTotalAmount').textContent = '¥' + data.total_amount.toFixed(2);
+        document.getElementById('orderDiscountAmount').textContent = '-¥' + data.discount_amount.toFixed(2);
+        document.getElementById('orderFinalAmount').textContent = '¥' + data.final_amount.toFixed(2);
+        document.getElementById('discountRule').textContent = data.rule_description;
+    } catch (e) { console.error(e); }
+}
+
+function openOrderModal() {
+    orderItems = [];
+    renderOrderItems();
+    calculateOrder();
+    document.getElementById('orderGrade').value = '';
+    document.getElementById('orderClass').innerHTML = '<option value="">请选择班级</option>';
+    document.getElementById('orderActivity').value = '';
+    document.getElementById('orderRemark').value = '';
+    orderModal.show();
+}
+
+async function submitOrder() {
+    if (orderItems.length === 0) { alert('请添加商品'); return; }
+    const gradeId = document.getElementById('orderGrade').value;
+    const classId = document.getElementById('orderClass').value;
+    const activityId = document.getElementById('orderActivity').value;
+    const remark = document.getElementById('orderRemark').value;
+
+    if (!gradeId) { alert('请选择年级'); return; }
+    if (!classId) { alert('请选择班级'); return; }
+
+    try {
+        await axios.post('/api/orders', {
+            items: orderItems,
+            grade_id: parseInt(gradeId),
+            class_id: parseInt(classId),
+            activity_id: activityId ? parseInt(activityId) : null,
+            order_type: 'class',
+            remark: remark
+        });
+        orderModal.hide();
+        alert('订单创建成功！');
+        loadOrders();
+    } catch (e) {
+        alert(e.response?.data?.error || '创建订单失败');
+    }
+}
+
+async function loadOrders() {
+    const params = { page: currentPage, per_page: perPage };
+    const type = document.getElementById('orderTypeFilter').value;
+    const start = document.getElementById('startDate').value;
+    const end = document.getElementById('endDate').value;
+    if (type) params.order_type = type;
+    if (start) params.start_date = start;
+    if (end) params.end_date = end;
+
+    try {
+        const res = await axios.get('/api/orders', { params });
+        const data = res.data;
+        const tbody = document.getElementById('ordersTable');
+        tbody.innerHTML = data.orders.map(o => `
+            <tr>
+                <td><code>${o.order_no}</code></td>
+                <td>${o.grade_name || '-'} / ${o.class_name || '-'}</td>
+                <td>${o.activity_name || '<span class="text-muted">-</span>'}</td>
+                <td>${o.total_amount > 0 ? '多件' : '-'}</td>
+                <td>¥${o.total_amount.toFixed(2)}</td>
+                <td class="text-success">-¥${o.discount_amount.toFixed(2)}</td>
+                <td><strong>¥${o.final_amount.toFixed(2)}</strong></td>
+                <td>${o.created_at.slice(0, 16)}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick="viewOrder(${o.id})">
+                        <i class="bi bi-eye"></i> 详情
+                    </button>
+                </td>
+            </tr>
+        `).join('') || '<tr><td colspan="9" class="text-center text-muted py-4">暂无订单</td></tr>';
+
+        renderPagination(data.total, data.page, data.per_page);
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+function renderPagination(total, page, perPage) {
+    const totalPages = Math.ceil(total / perPage);
+    const pagination = document.getElementById('pagination');
+    if (totalPages <= 1) { pagination.innerHTML = ''; return; }
+    let html = '';
+    html += `<li class="page-item ${page === 1 ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="goToPage(${page - 1})">上一页</a></li>`;
+    for (let i = 1; i <= totalPages; i++) {
+        if (i === 1 || i === totalPages || (i >= page - 2 && i <= page + 2)) {
+            html += `<li class="page-item ${i === page ? 'active' : ''}">
+                <a class="page-link" href="#" onclick="goToPage(${i})">${i}</a></li>`;
+        } else if (i === page - 3 || i === page + 3) {
+            html += '<li class="page-item disabled"><span class="page-link">...</span></li>';
+        }
+    }
+    html += `<li class="page-item ${page === totalPages ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="goToPage(${page + 1})">下一页</a></li>`;
+    pagination.innerHTML = html;
+}
+
+function goToPage(page) {
+    currentPage = page;
+    loadOrders();
+}
+
+function resetFilters() {
+    document.getElementById('orderTypeFilter').value = '';
+    document.getElementById('startDate').value = '';
+    document.getElementById('endDate').value = '';
+    currentPage = 1;
+    loadOrders();
+}
+
+async function viewOrder(id) {
+    try {
+        const res = await axios.get(`/api/orders/${id}`);
+        const o = res.data;
+        const body = document.getElementById('orderDetailBody');
+        body.innerHTML = `
+            <div class="row mb-3">
+                <div class="col-md-6"><p><strong>订单号：</strong><code>${o.order_no}</code></p></div>
+                <div class="col-md-6"><p><strong>下单时间：</strong>${o.created_at}</p></div>
+                <div class="col-md-6"><p><strong>年级/班级：</strong>${o.grade_name || '-'} / ${o.class_name || '-'}</p></div>
+                <div class="col-md-6"><p><strong>活动：</strong>${o.activity_name || '-'}</p></div>
+            </div>
+            <table class="table">
+                <thead><tr><th>商品名称</th><th>单价</th><th>数量</th><th>小计</th></tr></thead>
+                <tbody>
+                    ${o.items.map(item => `
+                        <tr>
+                            <td>${item.product_name}</td>
+                            <td>¥${item.unit_price.toFixed(2)}</td>
+                            <td>${item.quantity}</td>
+                            <td>¥${item.subtotal.toFixed(2)}</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+            <div class="row">
+                <div class="col-md-8"></div>
+                <div class="col-md-4">
+                    <div class="d-flex justify-content-between mb-2"><span>商品总价：</span><span>¥${o.total_amount.toFixed(2)}</span></div>
+                    <div class="d-flex justify-content-between mb-2 text-success"><span>优惠：</span><span>-¥${o.discount_amount.toFixed(2)}</span></div>
+                    <hr>
+                    <div class="d-flex justify-content-between"><strong>实付：</strong><strong class="text-danger fs-5">¥${o.final_amount.toFixed(2)}</strong></div>
+                </div>
+            </div>
+            ${o.remark ? `<div class="mt-3"><p><strong>备注：</strong>${o.remark}</p></div>` : ''}
+        `;
+        orderDetailModal.show();
+    } catch (e) { alert('加载订单详情失败'); }
+}
+
+function showAddClass() {
+    const gradeId = document.getElementById('orderGrade').value;
+    if (!gradeId) { alert('请先选择年级'); return; }
+    document.getElementById('newClassGrade').value = gradeId;
+    document.getElementById('newClassName').value = '';
+    addClassModal.show();
+}
+
+async function addClass() {
+    const gradeId = document.getElementById('newClassGrade').value;
+    const name = document.getElementById('newClassName').value.trim();
+    if (!name) { alert('请输入班级名称'); return; }
+    try {
+        await axios.post('/api/orders/classes', { grade_id: parseInt(gradeId), name: name });
+        addClassModal.hide();
+        loadClasses();
+    } catch (e) {
+        alert(e.response?.data?.error || '添加失败');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    orderModal = new bootstrap.Modal(document.getElementById('orderModal'));
+    orderDetailModal = new bootstrap.Modal(document.getElementById('orderDetailModal'));
+    addClassModal = new bootstrap.Modal(document.getElementById('addClassModal'));
+    loadGrades();
+    loadActivitiesForOrder();
+    loadProductsForOrder();
+    loadOrders();
+});
+</script>
+{% endblock %}

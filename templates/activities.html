@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}促销活动 - 文具店管理系统{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h1 class="page-title">促销活动</h1>
+        <p class="text-muted mt-1">管理促销活动及查看活动销售数据</p>
+    </div>
+    <button class="btn btn-primary" onclick="openActivityModal()">
+        <i class="bi bi-plus-lg"></i> 新建活动
+    </button>
+</div>
+
+<div class="row" id="activitiesList">
+</div>
+
+<div class="modal fade" id="activityModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="activityModalTitle">新建活动</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="activityForm">
+                    <input type="hidden" id="activityId">
+                    <div class="mb-3">
+                        <label class="form-label">活动名称</label>
+                        <input type="text" class="form-control" id="activityName" placeholder="例如：开学大促" required>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">开始日期</label>
+                            <input type="date" class="form-control" id="activityStart" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">结束日期</label>
+                            <input type="date" class="form-control" id="activityEnd" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">活动描述</label>
+                        <textarea class="form-control" id="activityDesc" rows="3" placeholder="选填"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveActivity()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="activityStatsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">活动销售统计</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="activityStatsBody">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let activityModal = null;
+let activityStatsModal = null;
+
+async function loadActivities() {
+    try {
+        const res = await axios.get('/api/activities');
+        const activities = res.data;
+        const container = document.getElementById('activitiesList');
+        
+        if (activities.length === 0) {
+            container.innerHTML = '<div class="col-12"><div class="card"><div class="card-body text-center text-muted py-5">暂无活动，点击右上角"新建活动"创建</div></div></div>';
+            return;
+        }
+
+        const today = new Date().toISOString().slice(0, 10);
+        container.innerHTML = activities.map(a => {
+            const isActive = a.start_date <= today && a.end_date >= today;
+            const isUpcoming = a.start_date > today;
+            const isEnded = a.end_date < today;
+            let statusClass = 'bg-success';
+            let statusText = '进行中';
+            if (isUpcoming) { statusClass = 'bg-info'; statusText = '即将开始'; }
+            if (isEnded) { statusClass = 'bg-secondary'; statusText = '已结束'; }
+
+            return `
+                <div class="col-md-6 col-lg-4 mb-4">
+                    <div class="card h-100">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">${a.name}</h5>
+                            <span class="badge ${statusClass}">${statusText}</span>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted mb-2"><i class="bi bi-calendar3"></i> ${a.start_date} 至 ${a.end_date}</p>
+                            ${a.description ? `<p class="text-muted small">${a.description}</p>` : ''}
+                            <div class="mt-3 d-grid gap-2">
+                                <button class="btn btn-outline-primary btn-sm" onclick="viewActivityStats(${a.id})">
+                                    <i class="bi bi-bar-chart"></i> 查看销售数据
+                                </button>
+                                <div class="d-flex gap-2">
+                                    <button class="btn btn-outline-secondary btn-sm flex-grow-1" onclick="editActivity(${a.id})">
+                                        <i class="bi bi-pencil"></i> 编辑
+                                    </button>
+                                    <button class="btn btn-outline-danger btn-sm flex-grow-1" onclick="deleteActivity(${a.id}, '${a.name}')">
+                                        <i class="bi bi-trash"></i> 删除
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        console.error(e);
+        alert('加载活动列表失败');
+    }
+}
+
+function openActivityModal() {
+    document.getElementById('activityModalTitle').textContent = '新建活动';
+    document.getElementById('activityForm').reset();
+    document.getElementById('activityId').value = '';
+    activityModal.show();
+}
+
+async function editActivity(id) {
+    try {
+        const res = await axios.get(`/api/activities/${id}`);
+        const a = res.data;
+        document.getElementById('activityModalTitle').textContent = '编辑活动';
+        document.getElementById('activityId').value = a.id;
+        document.getElementById('activityName').value = a.name;
+        document.getElementById('activityStart').value = a.start_date;
+        document.getElementById('activityEnd').value = a.end_date;
+        document.getElementById('activityDesc').value = a.description || '';
+        activityModal.show();
+    } catch (e) {
+        alert('加载活动信息失败');
+    }
+}
+
+async function saveActivity() {
+    const id = document.getElementById('activityId').value;
+    const data = {
+        name: document.getElementById('activityName').value,
+        start_date: document.getElementById('activityStart').value,
+        end_date: document.getElementById('activityEnd').value,
+        description: document.getElementById('activityDesc').value
+    };
+
+    if (!data.name || !data.start_date || !data.end_date) {
+        alert('请填写活动名称、开始和结束日期');
+        return;
+    }
+
+    try {
+        if (id) {
+            await axios.put(`/api/activities/${id}`, data);
+        } else {
+            await axios.post('/api/activities', data);
+        }
+        activityModal.hide();
+        loadActivities();
+    } catch (e) {
+        alert(e.response?.data?.error || '保存失败');
+    }
+}
+
+async function deleteActivity(id, name) {
+    if (!confirm(`确定要删除活动"${name}"吗？`)) return;
+    try {
+        await axios.delete(`/api/activities/${id}`);
+        loadActivities();
+    } catch (e) {
+        alert(e.response?.data?.error || '删除失败');
+    }
+}
+
+async function viewActivityStats(id) {
+    try {
+        const res = await axios.get(`/api/activities/${id}/stats`);
+        const data = res.data;
+        const body = document.getElementById('activityStatsBody');
+        
+        body.innerHTML = `
+            <div class="row mb-4">
+                <div class="col-md-4">
+                    <div class="stat-card">
+                        <div class="stat-value">${data.order_count}</div>
+                        <div class="stat-label">订单数</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="stat-card">
+                        <div class="stat-value">${data.total_items}</div>
+                        <div class="stat-label">销售商品数</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="stat-card">
+                        <div class="stat-value text-danger">¥${data.total_sales.toFixed(2)}</div>
+                        <div class="stat-label">销售额</div>
+                    </div>
+                </div>
+            </div>
+            <h6>畅销商品排行</h6>
+            <table class="table">
+                <thead><tr><th>排名</th><th>商品名称</th><th>销量</th><th>销售额</th></tr></thead>
+                <tbody>
+                    ${data.top_products.length > 0 ? data.top_products.map((p, i) => `
+                        <tr>
+                            <td><span class="badge ${i < 3 ? 'bg-warning' : 'bg-secondary'}">${i + 1}</span></td>
+                            <td>${p.name}</td>
+                            <td>${p.total_quantity}</td>
+                            <td>¥${p.total_sales.toFixed(2)}</td>
+                        </tr>
+                    `).join('') : '<tr><td colspan="4" class="text-center text-muted">暂无数据</td></tr>'}
+                </tbody>
+            </table>
+        `;
+        activityStatsModal.show();
+    } catch (e) {
+        alert('加载活动统计失败');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    activityModal = new bootstrap.Modal(document.getElementById('activityModal'));
+    activityStatsModal = new bootstrap.Modal(document.getElementById('activityStatsModal'));
+    loadActivities();
+});
+</script>
+{% endblock %}
