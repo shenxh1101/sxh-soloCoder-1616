@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% block title %}供应商管理 - 文具店管理系统{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h1 class="page-title">供应商管理</h1>
+        <p class="text-muted mt-1">管理供应商信息和进货统计</p>
+    </div>
+    <button class="btn btn-primary" onclick="openSupplierModal()">
+        <i class="bi bi-plus-lg"></i> 添加供应商
+    </button>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="stat-value" id="totalSuppliers">0</div>
+                    <div class="stat-label">供应商总数</div>
+                </div>
+                <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                    <i class="bi bi-building"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="stat-value" id="totalRestockCost">¥0</div>
+                    <div class="stat-label">累计进货金额</div>
+                </div>
+                <div class="stat-icon bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-cash-stack"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="stat-value" id="totalRestockCount">0</div>
+                    <div class="stat-label">累计进货次数</div>
+                </div>
+                <div class="stat-icon bg-info bg-opacity-10 text-info">
+                    <i class="bi bi-box-seam"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="d-flex gap-2">
+            <input type="text" class="form-control" id="supplierKeyword" placeholder="搜索供应商名称/联系人/电话..." 
+                   style="width: 280px;" onkeyup="if(event.key==='Enter')loadSuppliers()">
+            <button class="btn btn-outline-secondary" onclick="loadSuppliers()">
+                <i class="bi bi-search"></i> 搜索
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>供应商名称</th>
+                    <th>联系人</th>
+                    <th>电话</th>
+                    <th>进货次数</th>
+                    <th>累计进货金额</th>
+                    <th>最近进货时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="suppliersTable">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="supplierModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="supplierModalTitle">添加供应商</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="supplierForm">
+                    <input type="hidden" id="supplierId">
+                    <div class="mb-3">
+                        <label class="form-label">供应商名称 *</label>
+                        <input type="text" class="form-control" id="supplierName" required>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">联系人</label>
+                            <input type="text" class="form-control" id="supplierContact">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">联系电话</label>
+                            <input type="text" class="form-control" id="supplierPhone">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">地址</label>
+                        <input type="text" class="form-control" id="supplierAddress">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" id="supplierRemark" rows="2"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveSupplier()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="supplierDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-truck me-2"></i><span id="supplierDetailName">供应商详情</span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row mb-4">
+                    <div class="col-md-4">
+                        <div class="stat-card">
+                            <div class="stat-label">进货次数</div>
+                            <div class="stat-value" id="detailRestockCount">0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="stat-card">
+                            <div class="stat-label">累计进货金额</div>
+                            <div class="stat-value text-success" id="detailTotalCost">¥0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="stat-card">
+                            <div class="stat-label">最近进货时间</div>
+                            <div class="stat-value fs-6" id="detailLastRestock">-</div>
+                        </div>
+                    </div>
+                </div>
+                <h6 class="mb-3">最近进货记录</h6>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>商品</th>
+                            <th>数量</th>
+                            <th>单价</th>
+                            <th>总费用</th>
+                            <th>备注</th>
+                        </tr>
+                    </thead>
+                    <tbody id="supplierRecordsBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let supplierModal = null;
+let supplierDetailModal = null;
+
+async function loadSuppliers() {
+    try {
+        const keyword = document.getElementById('supplierKeyword').value;
+        const params = {};
+        if (keyword) params.keyword = keyword;
+        const res = await axios.get('/api/suppliers/stats/summary', { params });
+        const stats = res.data;
+        const tbody = document.getElementById('suppliersTable');
+
+        let totalRestockCost = 0;
+        let totalRestockCount = 0;
+        document.getElementById('totalSuppliers').textContent = stats.length;
+
+        tbody.innerHTML = stats.map(s => {
+            totalRestockCost += s.total_cost || 0;
+            totalRestockCount += s.restock_count || 0;
+            return `
+            <tr>
+                <td>${s.id}</td>
+                <td><strong>${s.name}</strong></td>
+                <td>${s.contact || '-'}</td>
+                <td>${s.phone || '-'}</td>
+                <td>${s.restock_count}</td>
+                <td class="text-success fw-bold">¥${(s.total_cost || 0).toFixed(2)}</td>
+                <td>${s.last_restock_at || '-'}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-info" onclick="viewSupplier(${s.id})">
+                        <i class="bi bi-eye"></i> 详情
+                    </button>
+                    <button class="btn btn-sm btn-outline-primary" onclick="editSupplier(${s.id})">
+                        <i class="bi bi-pencil"></i> 编辑
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteSupplier(${s.id}, '${s.name}')">
+                        <i class="bi bi-trash"></i> 删除
+                    </button>
+                </td>
+            </tr>
+            `;
+        }).join('') || '<tr><td colspan="8" class="text-center text-muted py-4">暂无供应商数据</td></tr>';
+
+        document.getElementById('totalRestockCost').textContent = `¥${totalRestockCost.toFixed(2)}`;
+        document.getElementById('totalRestockCount').textContent = totalRestockCount;
+    } catch (e) {
+        console.error(e);
+        alert('加载供应商列表失败');
+    }
+}
+
+function openSupplierModal() {
+    document.getElementById('supplierModalTitle').textContent = '添加供应商';
+    document.getElementById('supplierForm').reset();
+    document.getElementById('supplierId').value = '';
+    supplierModal.show();
+}
+
+async function editSupplier(id) {
+    try {
+        const res = await axios.get(`/api/suppliers/${id}`);
+        const s = res.data;
+        document.getElementById('supplierModalTitle').textContent = '编辑供应商';
+        document.getElementById('supplierId').value = s.id;
+        document.getElementById('supplierName').value = s.name;
+        document.getElementById('supplierContact').value = s.contact || '';
+        document.getElementById('supplierPhone').value = s.phone || '';
+        document.getElementById('supplierAddress').value = s.address || '';
+        document.getElementById('supplierRemark').value = s.remark || '';
+        supplierModal.show();
+    } catch (e) {
+        alert('加载供应商信息失败');
+    }
+}
+
+async function saveSupplier() {
+    const id = document.getElementById('supplierId').value;
+    const data = {
+        name: document.getElementById('supplierName').value,
+        contact: document.getElementById('supplierContact').value,
+        phone: document.getElementById('supplierPhone').value,
+        address: document.getElementById('supplierAddress').value,
+        remark: document.getElementById('supplierRemark').value
+    };
+    if (!data.name) { alert('请填写供应商名称'); return; }
+
+    try {
+        if (id) {
+            await axios.put(`/api/suppliers/${id}`, data);
+        } else {
+            await axios.post('/api/suppliers', data);
+        }
+        supplierModal.hide();
+        notifyDataChanged();
+        loadSuppliers();
+    } catch (e) {
+        alert(e.response?.data?.error || '保存失败');
+    }
+}
+
+async function deleteSupplier(id, name) {
+    if (!confirm(`确定要删除供应商"${name}"吗？相关进货记录的供应商关联将被清除。`)) return;
+    try {
+        await axios.delete(`/api/suppliers/${id}`);
+        notifyDataChanged();
+        loadSuppliers();
+    } catch (e) {
+        alert(e.response?.data?.error || '删除失败');
+    }
+}
+
+async function viewSupplier(id) {
+    try {
+        const res = await axios.get(`/api/suppliers/${id}`);
+        const s = res.data;
+        document.getElementById('supplierDetailName').textContent = s.name;
+        document.getElementById('detailRestockCount').textContent = s.stats.restock_count;
+        document.getElementById('detailTotalCost').textContent = `¥${(s.stats.total_cost || 0).toFixed(2)}`;
+        document.getElementById('detailLastRestock').textContent = s.stats.last_restock_at || '-';
+
+        const tbody = document.getElementById('supplierRecordsBody');
+        if (s.recent_records.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">暂无进货记录</td></tr>';
+        } else {
+            tbody.innerHTML = s.recent_records.map(r => `
+                <tr>
+                    <td>${r.created_at}</td>
+                    <td>${r.product_name || '-'}</td>
+                    <td>+${r.quantity}</td>
+                    <td>¥${r.unit_cost.toFixed(2)}</td>
+                    <td>¥${r.total_cost.toFixed(2)}</td>
+                    <td>${r.remark || '-'}</td>
+                </tr>
+            `).join('');
+        }
+        supplierDetailModal.show();
+    } catch (e) {
+        alert('加载供应商详情失败');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    supplierModal = new bootstrap.Modal(document.getElementById('supplierModal'));
+    supplierDetailModal = new bootstrap.Modal(document.getElementById('supplierDetailModal'));
+    loadSuppliers();
+    setupGlobalRefresh(loadSuppliers);
+});
+</script>
+{% endblock %}

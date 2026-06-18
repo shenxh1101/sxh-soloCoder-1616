@@ -22,12 +22,16 @@ from routes.products import products_bp
 from routes.orders import orders_bp
 from routes.activities import activities_bp
 from routes.stats import stats_bp
+from routes.suppliers import suppliers_bp
+from routes.inventory import inventory_bp
 from routes.basic import basic_bp
 
 app.register_blueprint(products_bp)
 app.register_blueprint(orders_bp)
 app.register_blueprint(activities_bp)
 app.register_blueprint(stats_bp)
+app.register_blueprint(suppliers_bp)
+app.register_blueprint(inventory_bp)
 app.register_blueprint(basic_bp)
 
 

@@ -102,14 +102,55 @@ def init_db():
         CREATE TABLE IF NOT EXISTS stock_records (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             product_id INTEGER NOT NULL,
+            supplier_id INTEGER,
             quantity INTEGER NOT NULL,
             unit_cost REAL NOT NULL DEFAULT 0,
             total_cost REAL NOT NULL DEFAULT 0,
             remark TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (product_id) REFERENCES products(id),
+            FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS suppliers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            contact TEXT,
+            phone TEXT,
+            address TEXT,
+            remark TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS stock_takes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            take_no TEXT NOT NULL UNIQUE,
+            total_items INTEGER NOT NULL DEFAULT 0,
+            total_diff INTEGER NOT NULL DEFAULT 0,
+            total_profit_loss REAL NOT NULL DEFAULT 0,
+            remark TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS stock_take_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            take_id INTEGER NOT NULL,
+            product_id INTEGER NOT NULL,
+            system_stock INTEGER NOT NULL,
+            actual_stock INTEGER NOT NULL,
+            diff INTEGER NOT NULL,
+            unit_cost REAL NOT NULL DEFAULT 0,
+            profit_loss REAL NOT NULL DEFAULT 0,
+            remark TEXT,
+            FOREIGN KEY (take_id) REFERENCES stock_takes(id) ON DELETE CASCADE,
             FOREIGN KEY (product_id) REFERENCES products(id)
         );
     ''')
+
+    try:
+        cursor.execute("ALTER TABLE stock_records ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)")
+    except sqlite3.OperationalError:
+        pass
 
     categories = ['笔', '本子', '书包', '美术用品', '办公耗材']
     for cat in categories:
@@ -118,6 +159,19 @@ def init_db():
     grades = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三']
     for grade in grades:
         cursor.execute('INSERT OR IGNORE INTO grades (name) VALUES (?)', (grade,))
+
+    cursor.execute('SELECT COUNT(*) FROM suppliers')
+    if cursor.fetchone()[0] == 0:
+        suppliers = [
+            ('晨光文具总代理', '张经理', '13800138001', '批发市场A区15号', '主营笔、本子'),
+            ('得力办公耗材', '李总', '13900139002', '办公用品城B座', '办公耗材、书包'),
+            ('美术用品批发', '王姐', '13700137003', '文化用品市场3楼', '美术用品'),
+        ]
+        for sup in suppliers:
+            cursor.execute(
+                'INSERT INTO suppliers (name, contact, phone, address, remark) VALUES (?, ?, ?, ?, ?)',
+                sup
+            )
 
     cursor.execute('SELECT COUNT(*) FROM discount_rules')
     if cursor.fetchone()[0] == 0:
@@ -143,6 +197,14 @@ def generate_order_no():
     import random
     suffix = str(random.randint(1000, 9999))
     return f'ORD{prefix}{suffix}'
+
+
+def generate_take_no():
+    now = datetime.now()
+    prefix = now.strftime('%Y%m%d%H%M%S')
+    import random
+    suffix = str(random.randint(100, 999))
+    return f'TAKE{prefix}{suffix}'
 
 
 def calculate_discount(db, total_amount):

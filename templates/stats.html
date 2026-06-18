@@ -7,7 +7,7 @@
 </div>
 
 <div class="card mb-4">
-    <div class="card-header">
+    <div class="card-header d-flex justify-content-between align-items-center">
         <div class="d-flex align-items-center gap-3">
             <span class="text-muted">时间范围：</span>
             <input type="date" class="form-control form-control-sm" id="statStartDate" style="width: auto;" onchange="loadAllStats()">
@@ -15,11 +15,23 @@
             <input type="date" class="form-control form-control-sm" id="statEndDate" style="width: auto;" onchange="loadAllStats()">
             <button class="btn btn-sm btn-outline-secondary" onclick="resetStatDate()">重置</button>
         </div>
+        <div class="d-flex gap-2">
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-success dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                    <i class="bi bi-download me-1"></i> 导出报表
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a class="dropdown-item" href="javascript:void(0)" onclick="exportCSV('orders')"><i class="bi bi-receipt me-2"></i>订单明细</a></li>
+                    <li><a class="dropdown-item" href="javascript:void(0)" onclick="exportCSV('products')"><i class="bi bi-box-seam me-2"></i>商品销量</a></li>
+                    <li><a class="dropdown-item" href="javascript:void(0)" onclick="exportCSV('restocks')"><i class="bi bi-truck me-2"></i>补货明细</a></li>
+                </ul>
+            </div>
+        </div>
     </div>
 </div>
 
 <div class="row mb-4">
-    <div class="col-md-4">
+    <div class="col-md-3">
         <div class="stat-card">
             <div class="d-flex align-items-center">
                 <div class="stat-icon" style="background: #e3f2fd; color: #1976d2;">
@@ -32,7 +44,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-3">
         <div class="stat-card">
             <div class="d-flex align-items-center">
                 <div class="stat-icon" style="background: #e8f5e9; color: #388e3c;">
@@ -45,7 +57,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-3">
         <div class="stat-card">
             <div class="d-flex align-items-center">
                 <div class="stat-icon" style="background: #fff3e0; color: #f57c00;">
@@ -54,6 +66,19 @@
                 <div class="ms-3">
                     <div class="stat-value" id="statTotalItems">0</div>
                     <div class="stat-label">销售商品数</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="d-flex align-items-center">
+                <div class="stat-icon" style="background: #f3e5f5; color: #7b1fa2;">
+                    <i class="bi bi-graph-up-arrow"></i>
+                </div>
+                <div class="ms-3">
+                    <div class="stat-value text-success" id="statTotalProfit">¥0</div>
+                    <div class="stat-label">毛利（元）</div>
                 </div>
             </div>
         </div>
@@ -116,6 +141,55 @@
             </div>
             <div class="card-body">
                 <canvas id="categoryBarChart" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">分类利润分析</h5>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>分类</th>
+                            <th>销售额</th>
+                            <th>成本</th>
+                            <th>毛利</th>
+                            <th>毛利率</th>
+                        </tr>
+                    </thead>
+                    <tbody id="profitByCategory">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">年级利润分析</h5>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>年级</th>
+                            <th>订单数</th>
+                            <th>销售额</th>
+                            <th>成本</th>
+                            <th>毛利</th>
+                            <th>毛利率</th>
+                        </tr>
+                    </thead>
+                    <tbody id="profitByGrade">
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -266,6 +340,58 @@ async function loadCategoryStats() {
     } catch (e) { console.error(e); }
 }
 
+function exportCSV(type) {
+    const params = getStatParams();
+    const qs = new URLSearchParams(params).toString();
+    window.location.href = `/api/stats/export/${type}${qs ? '?' + qs : ''}`;
+}
+
+async function loadProfitByCategory() {
+    try {
+        const res = await axios.get('/api/stats/profit/by-category', { params: getStatParams() });
+        const data = res.data;
+        const tbody = document.getElementById('profitByCategory');
+        tbody.innerHTML = data.map(c => {
+            const marginCls = c.profit_margin >= 20 ? 'text-success' : (c.profit_margin >= 10 ? 'text-warning' : 'text-danger');
+            return `
+            <tr>
+                <td><strong>${c.name}</strong></td>
+                <td>¥${c.total_sales.toFixed(2)}</td>
+                <td class="text-muted">¥${c.total_cost.toFixed(2)}</td>
+                <td class="fw-bold text-success">¥${c.total_profit.toFixed(2)}</td>
+                <td class="${marginCls} fw-bold">${c.profit_margin}%</td>
+            </tr>
+            `;
+        }).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">暂无数据</td></tr>';
+    } catch (e) { console.error(e); }
+}
+
+async function loadProfitByGrade() {
+    try {
+        const res = await axios.get('/api/stats/profit/by-grade', { params: getStatParams() });
+        const data = res.data;
+        const tbody = document.getElementById('profitByGrade');
+        tbody.innerHTML = data.map(g => {
+            const marginCls = g.profit_margin >= 20 ? 'text-success' : (g.profit_margin >= 10 ? 'text-warning' : 'text-danger');
+            return `
+            <tr>
+                <td><strong>${g.name}</strong></td>
+                <td>${g.order_count}</td>
+                <td>¥${g.total_sales.toFixed(2)}</td>
+                <td class="text-muted">¥${g.total_cost.toFixed(2)}</td>
+                <td class="fw-bold text-success">¥${g.total_profit.toFixed(2)}</td>
+                <td class="${marginCls} fw-bold">${g.profit_margin}%</td>
+            </tr>
+            `;
+        }).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">暂无数据</td></tr>';
+
+        const totalProfit = data.reduce((sum, g) => sum + (g.total_profit || 0), 0);
+        const profitEl = document.getElementById('statTotalProfit');
+        profitEl.textContent = '¥' + totalProfit.toFixed(2);
+        profitEl.className = 'stat-value fw-bold ' + (totalProfit >= 0 ? 'text-success' : 'text-danger');
+    } catch (e) { console.error(e); }
+}
+
 async function loadSummaryStats() {
     try {
         const overviewRes = await axios.get('/api/stats/overview');
@@ -289,6 +415,8 @@ function loadAllStats() {
     loadGradeStats();
     loadCategoryStats();
     loadSummaryStats();
+    loadProfitByCategory();
+    loadProfitByGrade();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

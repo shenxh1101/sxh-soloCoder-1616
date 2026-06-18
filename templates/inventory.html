@@ -1,0 +1,388 @@
+{% extends "base.html" %}
+{% block title %}库存盘点 - 文具店管理系统{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h1 class="page-title">库存盘点</h1>
+        <p class="text-muted mt-1">录入实际库存，系统自动计算盘盈盘亏</p>
+    </div>
+    <button class="btn btn-primary" onclick="startNewTake()">
+        <i class="bi bi-plus-lg"></i> 新建盘点
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="d-flex gap-2">
+            <input type="date" class="form-control" id="takeStartDate" style="width: 150px;">
+            <span class="d-flex align-items-center text-muted">至</span>
+            <input type="date" class="form-control" id="takeEndDate" style="width: 150px;">
+            <button class="btn btn-outline-secondary" onclick="loadTakes()">
+                <i class="bi bi-search"></i> 筛选
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>盘点单号</th>
+                    <th>盘点时间</th>
+                    <th>商品数</th>
+                    <th>库存差异</th>
+                    <th>盈亏金额</th>
+                    <th>备注</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="takesTable">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="newTakeModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-clipboard-check me-2"></i>新建盘点</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <div class="d-flex gap-2">
+                            <select class="form-select" id="takeCategoryFilter" style="width: 160px;" onchange="filterTakeProducts()">
+                                <option value="">全部分类</option>
+                            </select>
+                            <input type="text" class="form-control" id="takeKeyword" placeholder="搜索商品..." oninput="filterTakeProducts()">
+                        </div>
+                    </div>
+                    <div class="col-md-6 d-flex justify-content-end align-items-center gap-3">
+                        <span class="text-muted">已录入商品：<strong id="takeFilledCount" class="text-primary">0</strong></span>
+                        <span class="text-muted">差异件数：<strong id="takeDiffCount" class="text-warning">0</strong></span>
+                        <span class="text-muted">盈亏金额：<strong id="takePLAmount" class="text-success">¥0</strong></span>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">盘点备注</label>
+                    <input type="text" class="form-control" id="takeRemark" placeholder="选填，例如：月末盘库">
+                </div>
+                <div style="max-height: 50vh; overflow-y: auto;">
+                    <table class="table table-sm table-bordered">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 80px;">ID</th>
+                                <th>商品名称</th>
+                                <th style="width: 100px;">分类</th>
+                                <th style="width: 110px;">系统库存</th>
+                                <th style="width: 130px;">实际库存</th>
+                                <th style="width: 110px;">差异</th>
+                                <th style="width: 110px;">盈亏金额</th>
+                                <th style="width: 180px;">备注</th>
+                            </tr>
+                        </thead>
+                        <tbody id="takeProductsBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="submitTake()">确认提交盘点</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="takeDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-clipboard-data me-2"></i><span id="takeDetailNo">盘点详情</span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row mb-4">
+                    <div class="col-md-3">
+                        <div class="stat-card">
+                            <div class="stat-label">盘点时间</div>
+                            <div class="stat-value fs-6" id="takeDetailTime">-</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-card">
+                            <div class="stat-label">商品数</div>
+                            <div class="stat-value" id="takeDetailItems">0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-card">
+                            <div class="stat-label">库存差异</div>
+                            <div class="stat-value" id="takeDetailDiff">0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-card">
+                            <div class="stat-label">盈亏金额</div>
+                            <div class="stat-value" id="takeDetailPL">¥0</div>
+                        </div>
+                    </div>
+                </div>
+                <div style="max-height: 55vh; overflow-y: auto;">
+                    <table class="table table-sm table-bordered">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>商品名称</th>
+                                <th>分类</th>
+                                <th>系统库存</th>
+                                <th>实际库存</th>
+                                <th>差异</th>
+                                <th>盈亏金额</th>
+                                <th>备注</th>
+                            </tr>
+                        </thead>
+                        <tbody id="takeDetailBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let newTakeModal = null;
+let takeDetailModal = null;
+let allProducts = [];
+let takeItems = [];
+
+async function loadTakes() {
+    try {
+        const start = document.getElementById('takeStartDate').value;
+        const end = document.getElementById('takeEndDate').value;
+        const params = {};
+        if (start) params.start_date = start;
+        if (end) params.end_date = end;
+        const res = await axios.get('/api/inventory/stock-takes', { params });
+        const data = res.data;
+        const tbody = document.getElementById('takesTable');
+        tbody.innerHTML = data.takes.map(t => {
+            const diffCls = t.total_diff > 0 ? 'text-success' : (t.total_diff < 0 ? 'text-danger' : 'text-muted');
+            const plCls = t.total_profit_loss > 0 ? 'text-success' : (t.total_profit_loss < 0 ? 'text-danger' : 'text-muted');
+            const diffSign = t.total_diff > 0 ? '+' : '';
+            const plSign = t.total_profit_loss > 0 ? '+' : '';
+            return `
+            <tr>
+                <td><strong>${t.take_no}</strong></td>
+                <td>${t.created_at}</td>
+                <td>${t.total_items}</td>
+                <td class="${diffCls} fw-bold">${diffSign}${t.total_diff}</td>
+                <td class="${plCls} fw-bold">${plSign}¥${t.total_profit_loss.toFixed(2)}</td>
+                <td>${t.remark || '-'}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-info" onclick="viewTake(${t.id})">
+                        <i class="bi bi-eye"></i> 详情
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteTake(${t.id}, '${t.take_no}')">
+                        <i class="bi bi-trash"></i> 删除
+                    </button>
+                </td>
+            </tr>
+            `;
+        }).join('') || '<tr><td colspan="7" class="text-center text-muted py-4">暂无盘点记录</td></tr>';
+    } catch (e) {
+        console.error(e);
+        alert('加载盘点记录失败');
+    }
+}
+
+async function startNewTake() {
+    try {
+        const [prodRes, catRes] = await Promise.all([
+            axios.get('/api/products'),
+            axios.get('/api/products/categories')
+        ]);
+        allProducts = prodRes.data;
+        takeItems = allProducts.map(p => ({
+            product_id: p.id,
+            product_name: p.name,
+            category_id: p.category_id,
+            category_name: p.category_name,
+            system_stock: p.stock,
+            actual_stock: p.stock,
+            diff: 0,
+            unit_cost: p.cost_price,
+            profit_loss: 0,
+            remark: ''
+        }));
+
+        const catSel = document.getElementById('takeCategoryFilter');
+        catSel.innerHTML = '<option value="">全部分类</option>' +
+            catRes.data.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+
+        filterTakeProducts();
+        newTakeModal.show();
+    } catch (e) {
+        alert('加载商品数据失败');
+    }
+}
+
+function filterTakeProducts() {
+    const catId = parseInt(document.getElementById('takeCategoryFilter').value) || 0;
+    const keyword = document.getElementById('takeKeyword').value.toLowerCase();
+    const filtered = takeItems.filter(t => {
+        if (catId && t.category_id !== catId) return false;
+        if (keyword && !t.product_name.toLowerCase().includes(keyword)) return false;
+        return true;
+    });
+    renderTakeItems(filtered);
+    updateTakeSummary();
+}
+
+function renderTakeItems(items) {
+    const tbody = document.getElementById('takeProductsBody');
+    tbody.innerHTML = items.map(item => {
+        const idx = takeItems.findIndex(t => t.product_id === item.product_id);
+        const diffCls = item.diff > 0 ? 'text-success' : (item.diff < 0 ? 'text-danger' : '');
+        const plCls = item.profit_loss > 0 ? 'text-success' : (item.profit_loss < 0 ? 'text-danger' : '');
+        const diffSign = item.diff > 0 ? '+' : '';
+        const plSign = item.profit_loss > 0 ? '+' : '';
+        return `
+        <tr>
+            <td>${item.product_id}</td>
+            <td>${item.product_name}</td>
+            <td><span class="badge bg-light text-dark">${item.category_name}</span></td>
+            <td class="text-muted">${item.system_stock}</td>
+            <td>
+                <input type="number" class="form-control form-control-sm" value="${item.actual_stock}" min="0"
+                       onchange="updateTakeItem(${idx}, this.value)">
+            </td>
+            <td class="${diffCls} fw-bold">${diffSign}${item.diff}</td>
+            <td class="${plCls} fw-bold">${plSign}¥${item.profit_loss.toFixed(2)}</td>
+            <td>
+                <input type="text" class="form-control form-control-sm" placeholder="选填" value="${item.remark || ''}"
+                       onchange="updateTakeRemark(${idx}, this.value)">
+            </td>
+        </tr>
+        `;
+    }).join('');
+}
+
+function updateTakeItem(idx, val) {
+    const actual = parseInt(val) || 0;
+    takeItems[idx].actual_stock = actual;
+    takeItems[idx].diff = actual - takeItems[idx].system_stock;
+    takeItems[idx].profit_loss = round2(takeItems[idx].diff * takeItems[idx].unit_cost);
+    filterTakeProducts();
+}
+
+function updateTakeRemark(idx, val) {
+    takeItems[idx].remark = val;
+}
+
+function round2(n) {
+    return Math.round(n * 100) / 100;
+}
+
+function updateTakeSummary() {
+    let filled = 0, diff = 0, pl = 0, diffCount = 0;
+    for (const t of takeItems) {
+        if (t.actual_stock !== t.system_stock) { diffCount++; filled++; }
+        else if (t.remark) { filled++; }
+        diff += t.diff;
+        pl += t.profit_loss;
+    }
+    document.getElementById('takeFilledCount').textContent = filled;
+    document.getElementById('takeDiffCount').textContent = diffCount;
+    const plEl = document.getElementById('takePLAmount');
+    plEl.textContent = (pl >= 0 ? '+' : '') + '¥' + round2(pl).toFixed(2);
+    plEl.className = 'fw-bold ' + (pl > 0 ? 'text-success' : (pl < 0 ? 'text-danger' : 'text-muted'));
+}
+
+async function submitTake() {
+    const changedItems = takeItems.filter(t => t.actual_stock !== t.system_stock);
+    if (changedItems.length === 0) {
+        if (!confirm('没有任何商品库存有差异，确定要提交吗？')) return;
+    }
+    const payload = {
+        items: takeItems.filter(t => t.actual_stock !== t.system_stock || t.remark),
+        remark: document.getElementById('takeRemark').value
+    };
+    if (payload.items.length === 0) {
+        alert('请至少录入一个有差异或备注的商品');
+        return;
+    }
+    try {
+        await axios.post('/api/inventory/stock-takes', payload);
+        newTakeModal.hide();
+        notifyDataChanged();
+        loadTakes();
+        alert('盘点完成！库存已同步更新');
+    } catch (e) {
+        alert(e.response?.data?.error || '提交失败');
+    }
+}
+
+async function viewTake(id) {
+    try {
+        const res = await axios.get(`/api/inventory/stock-takes/${id}`);
+        const t = res.data;
+        document.getElementById('takeDetailNo').textContent = t.take_no;
+        document.getElementById('takeDetailTime').textContent = t.created_at;
+        document.getElementById('takeDetailItems').textContent = t.total_items;
+        const diffEl = document.getElementById('takeDetailDiff');
+        const plEl = document.getElementById('takeDetailPL');
+        diffEl.textContent = (t.total_diff >= 0 ? '+' : '') + t.total_diff;
+        diffEl.className = 'stat-value fw-bold ' + (t.total_diff > 0 ? 'text-success' : (t.total_diff < 0 ? 'text-danger' : 'text-muted'));
+        plEl.textContent = (t.total_profit_loss >= 0 ? '+' : '') + '¥' + t.total_profit_loss.toFixed(2);
+        plEl.className = 'stat-value fw-bold ' + (t.total_profit_loss > 0 ? 'text-success' : (t.total_profit_loss < 0 ? 'text-danger' : 'text-muted'));
+
+        const tbody = document.getElementById('takeDetailBody');
+        tbody.innerHTML = t.items.map(i => {
+            const diffCls = i.diff > 0 ? 'text-success' : (i.diff < 0 ? 'text-danger' : '');
+            const plCls = i.profit_loss > 0 ? 'text-success' : (i.profit_loss < 0 ? 'text-danger' : '');
+            const diffSign = i.diff > 0 ? '+' : '';
+            const plSign = i.profit_loss > 0 ? '+' : '';
+            return `
+            <tr>
+                <td>${i.product_name}</td>
+                <td>${i.category_name || '-'}</td>
+                <td class="text-muted">${i.system_stock}</td>
+                <td>${i.actual_stock}</td>
+                <td class="${diffCls} fw-bold">${diffSign}${i.diff}</td>
+                <td class="${plCls} fw-bold">${plSign}¥${i.profit_loss.toFixed(2)}</td>
+                <td>${i.remark || '-'}</td>
+            </tr>
+            `;
+        }).join('');
+        takeDetailModal.show();
+    } catch (e) {
+        alert('加载盘点详情失败');
+    }
+}
+
+async function deleteTake(id, no) {
+    if (!confirm(`确定要删除盘点"${no}"吗？\n删除后相关商品的库存将回滚到盘点前状态。`)) return;
+    try {
+        await axios.delete(`/api/inventory/stock-takes/${id}`);
+        notifyDataChanged();
+        loadTakes();
+    } catch (e) {
+        alert(e.response?.data?.error || '删除失败');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    newTakeModal = new bootstrap.Modal(document.getElementById('newTakeModal'));
+    takeDetailModal = new bootstrap.Modal(document.getElementById('takeDetailModal'));
+    loadTakes();
+    setupGlobalRefresh(loadTakes);
+});
+</script>
+{% endblock %}

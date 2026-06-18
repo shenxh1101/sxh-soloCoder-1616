@@ -113,6 +113,12 @@
                     <label class="form-label text-muted">当前库存</label>
                     <div class="fw-bold" id="restockCurrentStock"></div>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label">供应商</label>
+                    <select class="form-select" id="restockSupplier">
+                        <option value="">不指定</option>
+                    </select>
+                </div>
                 <div class="row mb-3">
                     <div class="col-md-6">
                         <label class="form-label">补货数量</label>
@@ -152,6 +158,7 @@
                     <thead>
                         <tr>
                             <th>时间</th>
+                            <th>供应商</th>
                             <th>补货数量</th>
                             <th>进货单价</th>
                             <th>总费用</th>
@@ -305,13 +312,19 @@ let restockModal = null;
 let stockRecordsModal = null;
 let currentRestockProductId = null;
 
-function openRestockModal(id, name, currentStock, costPrice) {
+async function openRestockModal(id, name, currentStock, costPrice) {
     currentRestockProductId = id;
     document.getElementById('restockProductName').textContent = name;
     document.getElementById('restockCurrentStock').textContent = currentStock + ' 件';
     document.getElementById('restockQuantity').value = 10;
     document.getElementById('restockUnitCost').value = costPrice;
     document.getElementById('restockRemark').value = '';
+    try {
+        const res = await axios.get('/api/suppliers');
+        const sel = document.getElementById('restockSupplier');
+        sel.innerHTML = '<option value="">不指定</option>' +
+            res.data.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    } catch (e) { console.error(e); }
     updateRestockTotal();
     restockModal.show();
 }
@@ -325,17 +338,17 @@ function updateRestockTotal() {
 async function submitRestock() {
     const quantity = parseInt(document.getElementById('restockQuantity').value);
     const unitCost = parseFloat(document.getElementById('restockUnitCost').value);
+    const supplierId = document.getElementById('restockSupplier').value;
     const remark = document.getElementById('restockRemark').value;
 
     if (!quantity || quantity <= 0) { alert('请输入有效的补货数量'); return; }
     if (unitCost < 0) { alert('进货单价不能为负数'); return; }
 
+    const payload = { quantity, unit_cost: unitCost, remark };
+    if (supplierId) payload.supplier_id = parseInt(supplierId);
+
     try {
-        await axios.post(`/api/products/${currentRestockProductId}/restock`, {
-            quantity,
-            unit_cost: unitCost,
-            remark
-        });
+        await axios.post(`/api/products/${currentRestockProductId}/restock`, payload);
         restockModal.hide();
         notifyDataChanged();
         loadProducts();
@@ -352,11 +365,12 @@ async function viewStockRecords(productId, productName) {
         const records = res.data;
         const tbody = document.getElementById('stockRecordsBody');
         if (records.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">暂无补货记录</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">暂无补货记录</td></tr>';
         } else {
             tbody.innerHTML = records.map(r => `
                 <tr>
                     <td>${r.created_at}</td>
+                    <td>${r.supplier_name || '-'}</td>
                     <td><strong>+${r.quantity}</strong></td>
                     <td>¥${r.unit_cost.toFixed(2)}</td>
                     <td>¥${r.total_cost.toFixed(2)}</td>

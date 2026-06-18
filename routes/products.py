@@ -166,10 +166,16 @@ def restock_product(product_id):
 
     quantity = data.get('quantity', 0)
     unit_cost = data.get('unit_cost', product['cost_price'])
+    supplier_id = data.get('supplier_id')
     remark = data.get('remark', '')
 
     if quantity <= 0:
         return jsonify({'error': '补货数量必须大于0'}), 400
+
+    if supplier_id is not None:
+        supplier = db.execute('SELECT id FROM suppliers WHERE id = ?', (supplier_id,)).fetchone()
+        if not supplier:
+            return jsonify({'error': '供应商不存在'}), 400
 
     total_cost = quantity * unit_cost
 
@@ -179,9 +185,9 @@ def restock_product(product_id):
     )
 
     cursor = db.execute('''
-        INSERT INTO stock_records (product_id, quantity, unit_cost, total_cost, remark)
-        VALUES (?, ?, ?, ?, ?)
-    ''', (product_id, quantity, unit_cost, round(total_cost, 2), remark))
+        INSERT INTO stock_records (product_id, supplier_id, quantity, unit_cost, total_cost, remark)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''', (product_id, supplier_id, quantity, unit_cost, round(total_cost, 2), remark))
     db.commit()
 
     record = db.execute('SELECT * FROM stock_records WHERE id = ?', (cursor.lastrowid,)).fetchone()
@@ -206,9 +212,11 @@ def get_stock_records(product_id):
         return jsonify({'error': '商品不存在'}), 404
 
     records = db.execute('''
-        SELECT * FROM stock_records
-        WHERE product_id = ?
-        ORDER BY created_at DESC
+        SELECT sr.*, s.name as supplier_name
+        FROM stock_records sr
+        LEFT JOIN suppliers s ON sr.supplier_id = s.id
+        WHERE sr.product_id = ?
+        ORDER BY sr.created_at DESC
         LIMIT 20
     ''', (product_id,)).fetchall()
 

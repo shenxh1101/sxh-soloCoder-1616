@@ -26,3 +26,13 @@ def activities_page():
 @basic_bp.route('/stats')
 def stats_page():
     return render_template('stats.html')
+
+
+@basic_bp.route('/suppliers')
+def suppliers_page():
+    return render_template('suppliers.html')
+
+
+@basic_bp.route('/inventory')
+def inventory_page():
+    return render_template('inventory.html')
