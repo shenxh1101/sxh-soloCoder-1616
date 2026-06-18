@@ -255,12 +255,17 @@ async function loadLowStock() {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function loadAllDashboardData() {
     loadOverview();
     loadSalesTrend();
     loadCategoryStats();
     loadTopProducts();
     loadLowStock();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadAllDashboardData();
+    setupGlobalRefresh(loadAllDashboardData);
 });
 </script>
 {% endblock %}

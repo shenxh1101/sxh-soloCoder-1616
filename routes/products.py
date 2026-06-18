@@ -153,3 +153,63 @@ def get_low_stock_count():
         WHERE stock <= warning_threshold
     ''').fetchone()
     return jsonify({'count': result['count']})
+
+
+@products_bp.route('/<int:product_id>/restock', methods=['POST'])
+def restock_product(product_id):
+    db = get_db()
+    data = request.json
+
+    product = db.execute('SELECT * FROM products WHERE id = ?', (product_id,)).fetchone()
+    if not product:
+        return jsonify({'error': '商品不存在'}), 404
+
+    quantity = data.get('quantity', 0)
+    unit_cost = data.get('unit_cost', product['cost_price'])
+    remark = data.get('remark', '')
+
+    if quantity <= 0:
+        return jsonify({'error': '补货数量必须大于0'}), 400
+
+    total_cost = quantity * unit_cost
+
+    db.execute(
+        'UPDATE products SET stock = stock + ?, cost_price = ? WHERE id = ?',
+        (quantity, unit_cost, product_id)
+    )
+
+    cursor = db.execute('''
+        INSERT INTO stock_records (product_id, quantity, unit_cost, total_cost, remark)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (product_id, quantity, unit_cost, round(total_cost, 2), remark))
+    db.commit()
+
+    record = db.execute('SELECT * FROM stock_records WHERE id = ?', (cursor.lastrowid,)).fetchone()
+    updated_product = db.execute('''
+        SELECT p.*, c.name as category_name
+        FROM products p
+        LEFT JOIN categories c ON p.category_id = c.id
+        WHERE p.id = ?
+    ''', (product_id,)).fetchone()
+
+    return jsonify({
+        'record': dict(record),
+        'product': dict(updated_product)
+    }), 201
+
+
+@products_bp.route('/<int:product_id>/stock-records', methods=['GET'])
+def get_stock_records(product_id):
+    db = get_db()
+    product = db.execute('SELECT * FROM products WHERE id = ?', (product_id,)).fetchone()
+    if not product:
+        return jsonify({'error': '商品不存在'}), 404
+
+    records = db.execute('''
+        SELECT * FROM stock_records
+        WHERE product_id = ?
+        ORDER BY created_at DESC
+        LIMIT 20
+    ''', (product_id,)).fetchall()
+
+    return jsonify([dict(r) for r in records])

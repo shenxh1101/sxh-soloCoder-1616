@@ -86,30 +86,84 @@ def get_stats_by_grade():
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
 
-    query = '''
-        SELECT g.id, g.name,
-               COUNT(DISTINCT o.id) as order_count,
-               COALESCE(SUM(oi.quantity), 0) as total_quantity,
-               COALESCE(SUM(o.final_amount), 0) as total_sales
-        FROM grades g
-        LEFT JOIN orders o ON g.id = o.grade_id
-        LEFT JOIN order_items oi ON o.id = oi.order_id
-        WHERE 1=1
-    '''
-    params = []
-
+    where_orders = 'WHERE 1=1'
+    params_o = []
     if start_date:
-        query += ' AND (o.id IS NULL OR date(o.created_at) >= date(?))'
-        params.append(start_date)
-
+        where_orders += ' AND date(created_at) >= date(?)'
+        params_o.append(start_date)
     if end_date:
-        query += ' AND (o.id IS NULL OR date(o.created_at) <= date(?))'
+        where_orders += ' AND date(created_at) <= date(?)'
+        params_o.append(end_date)
+
+    grades = db.execute('SELECT * FROM grades ORDER BY id').fetchall()
+    result = []
+    for g in grades:
+        params_o_g = [g['id']] + params_o[:]
+        order_stats = db.execute(f'''
+            SELECT COUNT(*) as order_count,
+                   COALESCE(SUM(final_amount), 0) as total_sales
+            FROM orders
+            WHERE grade_id = ?
+            {where_orders.replace('WHERE 1=1 AND', 'AND') if 'WHERE 1=1 AND' in where_orders else (where_orders.replace('WHERE 1=1', '') if where_orders == 'WHERE 1=1' else where_orders.replace('WHERE', 'AND'))}
+        ''', params_o_g).fetchone()
+
+        params_q_g = [g['id']] + params_o[:]
+        qty = db.execute(f'''
+            SELECT COALESCE(SUM(oi.quantity), 0) as total_quantity
+            FROM order_items oi
+            JOIN orders o ON oi.order_id = o.id
+            WHERE o.grade_id = ?
+            {where_orders.replace('WHERE 1=1 AND', 'AND') if 'WHERE 1=1 AND' in where_orders else (where_orders.replace('WHERE 1=1', '') if where_orders == 'WHERE 1=1' else where_orders.replace('WHERE', 'AND'))}
+        ''', params_q_g).fetchone()
+
+        result.append({
+            'id': g['id'],
+            'name': g['name'],
+            'order_count': order_stats['order_count'],
+            'total_quantity': qty['total_quantity'],
+            'total_sales': round(order_stats['total_sales'], 2)
+        })
+
+    result.sort(key=lambda x: x['total_sales'], reverse=True)
+    return jsonify(result)
+
+
+@stats_bp.route('/by-grade/<int:grade_id>/classes', methods=['GET'])
+def get_stats_by_grade_classes(grade_id):
+    db = get_db()
+    start_date = request.args.get('start_date')
+    end_date = request.args.get('end_date')
+
+    where_sql = 'WHERE o.grade_id = ?'
+    params = [grade_id]
+    if start_date:
+        where_sql += ' AND date(o.created_at) >= date(?)'
+        params.append(start_date)
+    if end_date:
+        where_sql += ' AND date(o.created_at) <= date(?)'
         params.append(end_date)
 
-    query += ' GROUP BY g.id, g.name ORDER BY total_sales DESC'
+    query = f'''
+        SELECT c.id, c.name, c.grade_id,
+               COALESCE(o_stats.order_count, 0) as order_count,
+               COALESCE(o_stats.total_sales, 0) as total_sales
+        FROM classes c
+        LEFT JOIN (
+            SELECT o.class_id,
+                   COUNT(DISTINCT o.id) as order_count,
+                   SUM(o.final_amount) as total_sales
+            FROM orders o
+            {where_sql}
+            GROUP BY o.class_id
+        ) o_stats ON c.id = o_stats.class_id
+        WHERE c.grade_id = ?
+        ORDER BY COALESCE(o_stats.total_sales, 0) DESC
+    '''
+    all_params = params[:]
+    all_params.append(grade_id)
 
-    grades = db.execute(query, params).fetchall()
-    return jsonify([dict(g) for g in grades])
+    classes = db.execute(query, all_params).fetchall()
+    return jsonify([dict(c) for c in classes])
 
 
 @stats_bp.route('/by-category', methods=['GET'])

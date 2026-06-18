@@ -97,38 +97,42 @@ def get_activity_stats(activity_id):
     if not activity:
         return jsonify({'error': '活动不存在'}), 404
 
+    start_date = activity['start_date']
+    end_date = activity['end_date']
+
     order_count = db.execute('''
         SELECT COUNT(*) as count FROM orders 
-        WHERE activity_id = ?
-    ''', (activity_id,)).fetchone()['count']
+        WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)
+    ''', (start_date, end_date)).fetchone()['count']
 
     total_sales = db.execute('''
         SELECT COALESCE(SUM(final_amount), 0) as total FROM orders 
-        WHERE activity_id = ?
-    ''', (activity_id,)).fetchone()['total']
+        WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)
+    ''', (start_date, end_date)).fetchone()['total']
 
     total_items = db.execute('''
         SELECT COALESCE(SUM(oi.quantity), 0) as total
         FROM order_items oi
         JOIN orders o ON oi.order_id = o.id
-        WHERE o.activity_id = ?
-    ''', (activity_id,)).fetchone()['total']
+        WHERE date(o.created_at) >= date(?) AND date(o.created_at) <= date(?)
+    ''', (start_date, end_date)).fetchone()['total']
 
     top_products = db.execute('''
         SELECT p.id, p.name, SUM(oi.quantity) as total_quantity, SUM(oi.subtotal) as total_sales
         FROM order_items oi
         JOIN products p ON oi.product_id = p.id
         JOIN orders o ON oi.order_id = o.id
-        WHERE o.activity_id = ?
+        WHERE date(o.created_at) >= date(?) AND date(o.created_at) <= date(?)
         GROUP BY p.id, p.name
         ORDER BY total_quantity DESC
         LIMIT 10
-    ''', (activity_id,)).fetchall()
+    ''', (start_date, end_date)).fetchall()
 
     return jsonify({
         'activity': dict(activity),
         'order_count': order_count,
         'total_sales': round(total_sales, 2),
         'total_items': total_items,
-        'top_products': [dict(p) for p in top_products]
+        'top_products': [dict(p) for p in top_products],
+        'date_range': {'start': start_date, 'end': end_date}
     })

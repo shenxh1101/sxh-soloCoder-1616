@@ -96,6 +96,78 @@
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="restockModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>商品补货</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label text-muted">商品名称</label>
+                    <div class="fw-bold fs-5" id="restockProductName"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label text-muted">当前库存</label>
+                    <div class="fw-bold" id="restockCurrentStock"></div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">补货数量</label>
+                        <input type="number" class="form-control" id="restockQuantity" value="10" min="1">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">进货单价（元）</label>
+                        <input type="number" class="form-control" id="restockUnitCost" value="0" min="0" step="0.01">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">预计总费用</label>
+                    <div class="fw-bold text-primary fs-5" id="restockTotalCost">¥0.00</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">备注</label>
+                    <input type="text" class="form-control" id="restockRemark" placeholder="选填，例如：从XX文具批发市场进货">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" onclick="submitRestock()">确认补货</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="stockRecordsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-clock-history me-2"></i><span id="stockRecordsTitle">补货历史</span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <table class="table mb-0">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>补货数量</th>
+                            <th>进货单价</th>
+                            <th>总费用</th>
+                            <th>备注</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockRecordsBody">
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -142,6 +214,12 @@ async function loadProducts() {
                 <td>¥${p.sell_price.toFixed(2)}</td>
                 <td>${p.warning_threshold}</td>
                 <td>
+                    <button class="btn btn-sm btn-outline-success" onclick="openRestockModal(${p.id}, '${p.name}', ${p.stock}, ${p.cost_price})">
+                        <i class="bi bi-plus-circle"></i> 补货
+                    </button>
+                    <button class="btn btn-sm btn-outline-info" onclick="viewStockRecords(${p.id}, '${p.name}')">
+                        <i class="bi bi-clock-history"></i> 历史
+                    </button>
                     <button class="btn btn-sm btn-outline-primary" onclick="editProduct(${p.id})">
                         <i class="bi bi-pencil"></i> 编辑
                     </button>
@@ -205,6 +283,7 @@ async function saveProduct() {
             await axios.post('/api/products', data);
         }
         productModal.hide();
+        notifyDataChanged();
         loadProducts();
     } catch (e) {
         alert(e.response?.data?.error || '保存失败');
@@ -215,16 +294,91 @@ async function deleteProduct(id, name) {
     if (!confirm(`确定要删除商品"${name}"吗？`)) return;
     try {
         await axios.delete(`/api/products/${id}`);
+        notifyDataChanged();
         loadProducts();
     } catch (e) {
         alert(e.response?.data?.error || '删除失败');
     }
 }
 
+let restockModal = null;
+let stockRecordsModal = null;
+let currentRestockProductId = null;
+
+function openRestockModal(id, name, currentStock, costPrice) {
+    currentRestockProductId = id;
+    document.getElementById('restockProductName').textContent = name;
+    document.getElementById('restockCurrentStock').textContent = currentStock + ' 件';
+    document.getElementById('restockQuantity').value = 10;
+    document.getElementById('restockUnitCost').value = costPrice;
+    document.getElementById('restockRemark').value = '';
+    updateRestockTotal();
+    restockModal.show();
+}
+
+function updateRestockTotal() {
+    const qty = parseFloat(document.getElementById('restockQuantity').value) || 0;
+    const price = parseFloat(document.getElementById('restockUnitCost').value) || 0;
+    document.getElementById('restockTotalCost').textContent = `¥${(qty * price).toFixed(2)}`;
+}
+
+async function submitRestock() {
+    const quantity = parseInt(document.getElementById('restockQuantity').value);
+    const unitCost = parseFloat(document.getElementById('restockUnitCost').value);
+    const remark = document.getElementById('restockRemark').value;
+
+    if (!quantity || quantity <= 0) { alert('请输入有效的补货数量'); return; }
+    if (unitCost < 0) { alert('进货单价不能为负数'); return; }
+
+    try {
+        await axios.post(`/api/products/${currentRestockProductId}/restock`, {
+            quantity,
+            unit_cost: unitCost,
+            remark
+        });
+        restockModal.hide();
+        notifyDataChanged();
+        loadProducts();
+        alert('补货成功！库存已更新');
+    } catch (e) {
+        alert(e.response?.data?.error || '补货失败');
+    }
+}
+
+async function viewStockRecords(productId, productName) {
+    document.getElementById('stockRecordsTitle').textContent = `${productName} - 补货历史`;
+    try {
+        const res = await axios.get(`/api/products/${productId}/stock-records`);
+        const records = res.data;
+        const tbody = document.getElementById('stockRecordsBody');
+        if (records.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">暂无补货记录</td></tr>';
+        } else {
+            tbody.innerHTML = records.map(r => `
+                <tr>
+                    <td>${r.created_at}</td>
+                    <td><strong>+${r.quantity}</strong></td>
+                    <td>¥${r.unit_cost.toFixed(2)}</td>
+                    <td>¥${r.total_cost.toFixed(2)}</td>
+                    <td>${r.remark || '-'}</td>
+                </tr>
+            `).join('');
+        }
+        stockRecordsModal.show();
+    } catch (e) {
+        alert(e.response?.data?.error || '加载补货历史失败');
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     productModal = new bootstrap.Modal(document.getElementById('productModal'));
+    restockModal = new bootstrap.Modal(document.getElementById('restockModal'));
+    stockRecordsModal = new bootstrap.Modal(document.getElementById('stockRecordsModal'));
+    document.getElementById('restockQuantity').addEventListener('input', updateRestockTotal);
+    document.getElementById('restockUnitCost').addEventListener('input', updateRestockTotal);
     loadCategories();
     loadProducts();
+    setupGlobalRefresh(loadProducts);
 });
 </script>
 {% endblock %}

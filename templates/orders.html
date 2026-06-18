@@ -191,6 +191,22 @@
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="stockErrorModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="bi bi-exclamation-triangle me-2"></i>库存不足</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="stockErrorBody">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">知道了</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -369,11 +385,35 @@ async function submitOrder() {
             remark: remark
         });
         orderModal.hide();
-        alert('订单创建成功！');
+        localStorage.setItem('stationery_data_changed', Date.now().toString());
         loadOrders();
+        loadProductsForOrder();
+        alert('订单创建成功！库存、订单列表已同步刷新');
     } catch (e) {
-        alert(e.response?.data?.error || '创建订单失败');
+        const data = e.response?.data;
+        if (data?.stock_errors && data.stock_errors.length > 0) {
+            showStockErrorModal(data.stock_errors);
+        } else {
+            alert(data?.error || '创建订单失败');
+        }
     }
+}
+
+function showStockErrorModal(errors) {
+    let html = '<div class="alert alert-danger">以下商品库存不足，请调整数量或先补货：</div>';
+    html += '<table class="table table-sm">';
+    html += '<thead><tr><th>商品名称</th><th>需要数量</th><th>当前库存</th><th>缺口</th></tr></thead><tbody>';
+    for (const e of errors) {
+        html += `<tr>
+            <td><strong>${e.product_name}</strong></td>
+            <td>${e.required}</td>
+            <td class="text-danger">${e.current_stock}</td>
+            <td class="text-danger"><strong>差 ${e.shortage}</strong></td>
+        </tr>`;
+    }
+    html += '</tbody></table>';
+    document.getElementById('stockErrorBody').innerHTML = html;
+    stockErrorModal.show();
 }
 
 async function loadOrders() {
@@ -511,10 +551,12 @@ document.addEventListener('DOMContentLoaded', () => {
     orderModal = new bootstrap.Modal(document.getElementById('orderModal'));
     orderDetailModal = new bootstrap.Modal(document.getElementById('orderDetailModal'));
     addClassModal = new bootstrap.Modal(document.getElementById('addClassModal'));
+    stockErrorModal = new bootstrap.Modal(document.getElementById('stockErrorModal'));
     loadGrades();
     loadActivitiesForOrder();
     loadProductsForOrder();
     loadOrders();
+    setupGlobalRefresh(loadOrders);
 });
 </script>
 {% endblock %}

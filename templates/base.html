@@ -69,6 +69,28 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+function setupGlobalRefresh(refreshCallback) {
+    let lastDataVersion = localStorage.getItem('stationery_data_changed') || '0';
+    const checkAndRefresh = () => {
+        const currentVersion = localStorage.getItem('stationery_data_changed') || '0';
+        if (currentVersion !== lastDataVersion) {
+            lastDataVersion = currentVersion;
+            if (typeof refreshCallback === 'function') refreshCallback();
+        }
+    };
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'stationery_data_changed') checkAndRefresh();
+    });
+    window.addEventListener('focus', checkAndRefresh);
+    window.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkAndRefresh();
+    });
+}
+function notifyDataChanged() {
+    localStorage.setItem('stationery_data_changed', Date.now().toString());
+}
+</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

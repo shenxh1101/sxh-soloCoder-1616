@@ -151,18 +151,26 @@ def create_order():
 
     total_amount = 0
     order_items_data = []
+    stock_errors = []
 
     for item in items:
         product = db.execute('SELECT * FROM products WHERE id = ?', (item['product_id'],)).fetchone()
         if not product:
-            return jsonify({'error': f'商品不存在'}), 400
+            return jsonify({'error': f'商品ID {item["product_id"]} 不存在'}), 400
 
         quantity = item['quantity']
         if quantity <= 0:
             return jsonify({'error': '数量必须大于0'}), 400
 
         if product['stock'] < quantity:
-            return jsonify({'error': f'商品 {product["name"]} 库存不足，当前库存: {product["stock"]}'}), 400
+            stock_errors.append({
+                'product_id': product['id'],
+                'product_name': product['name'],
+                'current_stock': product['stock'],
+                'required': quantity,
+                'shortage': quantity - product['stock']
+            })
+            continue
 
         unit_price = product['sell_price']
         subtotal = unit_price * quantity
@@ -175,6 +183,18 @@ def create_order():
             'unit_price': unit_price,
             'subtotal': subtotal
         })
+
+    if stock_errors:
+        error_msg = '以下商品库存不足：\n'
+        for e in stock_errors:
+            error_msg += f'• {e["product_name"]}：需要 {e["required"]} 个，现有 {e["current_stock"]} 个，还差 {e["shortage"]} 个\n'
+        return jsonify({
+            'error': error_msg.strip(),
+            'stock_errors': stock_errors
+        }), 400
+
+    if not order_items_data:
+        return jsonify({'error': '没有有效的订单项'}), 400
 
     discount_info = calculate_discount(db, total_amount)
 

@@ -159,20 +159,70 @@ async function loadTopProducts() {
     } catch (e) { console.error(e); }
 }
 
+let expandedGrades = new Set();
+
 async function loadGradeStats() {
     try {
         const res = await axios.get('/api/stats/by-grade', { params: getStatParams() });
         const data = res.data;
         const tbody = document.getElementById('gradeStats');
         tbody.innerHTML = data.map((g, i) => `
-            <tr>
+            <tr style="cursor: pointer;" onclick="toggleGradeClasses(${g.id}, '${g.name}')">
                 <td><span class="badge ${i < 3 ? 'bg-warning' : 'bg-secondary'}">${i + 1}</span></td>
-                <td>${g.name}</td>
+                <td>
+                    <i class="bi ${expandedGrades.has(g.id) ? 'bi-chevron-down' : 'bi-chevron-right'} me-1"></i>
+                    ${g.name}
+                </td>
                 <td>${g.order_count || 0}</td>
                 <td>${g.total_quantity || 0}</td>
-                <td>¥${(g.total_sales || 0).toFixed(2)}</td>
+                <td><strong>¥${(g.total_sales || 0).toFixed(2)}</strong></td>
             </tr>
+            ${expandedGrades.has(g.id) ? `<tr><td colspan="5" style="background: #f8f9fa;" id="grade-${g.id}-detail"></td></tr>` : ''}
         `).join('') || '<tr><td colspan="5" class="text-center text-muted">暂无数据</td></tr>';
+        
+        for (const g of data) {
+            if (expandedGrades.has(g.id)) {
+                renderGradeClasses(g.id, g.name);
+            }
+        }
+    } catch (e) { console.error(e); }
+}
+
+async function toggleGradeClasses(gradeId, gradeName) {
+    if (expandedGrades.has(gradeId)) {
+        expandedGrades.delete(gradeId);
+    } else {
+        expandedGrades.add(gradeId);
+    }
+    loadGradeStats();
+}
+
+async function renderGradeClasses(gradeId, gradeName) {
+    try {
+        const res = await axios.get(`/api/stats/by-grade/${gradeId}/classes`, { params: getStatParams() });
+        const data = res.data;
+        const container = document.getElementById(`grade-${gradeId}-detail`);
+        if (!container) return;
+        
+        container.innerHTML = `
+            <div class="p-3">
+                <h6 class="mb-3">${gradeName} - 班级采购明细</h6>
+                <table class="table table-sm mb-0" style="background: white;">
+                    <thead>
+                        <tr><th>班级</th><th>订单数</th><th>采购金额</th></tr>
+                    </thead>
+                    <tbody>
+                        ${data.length > 0 ? data.map((c, i) => `
+                            <tr>
+                                <td>${c.name}</td>
+                                <td>${c.order_count || 0}</td>
+                                <td>¥${(c.total_sales || 0).toFixed(2)}</td>
+                            </tr>
+                        `).join('') : '<tr><td colspan="3" class="text-center text-muted">暂无采购记录</td></tr>'}
+                    </tbody>
+                </table>
+            </div>
+        `;
     } catch (e) { console.error(e); }
 }
 
@@ -218,14 +268,14 @@ async function loadCategoryStats() {
 
 async function loadSummaryStats() {
     try {
-        const topRes = await axios.get('/api/stats/top-products', { params: getStatParams() });
+        const overviewRes = await axios.get('/api/stats/overview');
         const gradeRes = await axios.get('/api/stats/by-grade', { params: getStatParams() });
         
-        const topProducts = topRes.data;
+        const overview = overviewRes.data;
         const grades = gradeRes.data;
         
-        const totalItems = topProducts.reduce((sum, p) => sum + (p.total_quantity || 0), 0);
-        const totalSales = topProducts.reduce((sum, p) => sum + (p.total_sales || 0), 0);
+        const totalItems = grades.reduce((sum, g) => sum + (g.total_quantity || 0), 0);
+        const totalSales = grades.reduce((sum, g) => sum + (g.total_sales || 0), 0);
         const orderCount = grades.reduce((sum, g) => sum + (g.order_count || 0), 0);
         
         document.getElementById('statOrderCount').textContent = orderCount;
@@ -243,6 +293,7 @@ function loadAllStats() {
 
 document.addEventListener('DOMContentLoaded', () => {
     loadAllStats();
+    setupGlobalRefresh(loadAllStats);
 });
 </script>
 {% endblock %}

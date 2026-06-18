@@ -173,6 +173,7 @@ async function saveActivity() {
             await axios.post('/api/activities', data);
         }
         activityModal.hide();
+        notifyDataChanged();
         loadActivities();
     } catch (e) {
         alert(e.response?.data?.error || '保存失败');
@@ -183,6 +184,7 @@ async function deleteActivity(id, name) {
     if (!confirm(`确定要删除活动"${name}"吗？`)) return;
     try {
         await axios.delete(`/api/activities/${id}`);
+        notifyDataChanged();
         loadActivities();
     } catch (e) {
         alert(e.response?.data?.error || '删除失败');
@@ -196,6 +198,10 @@ async function viewActivityStats(id) {
         const body = document.getElementById('activityStatsBody');
         
         body.innerHTML = `
+            <div class="alert alert-info mb-4">
+                <i class="bi bi-info-circle me-2"></i>
+                自动统计 <strong>${data.date_range.start}</strong> 至 <strong>${data.date_range.end}</strong> 期间的所有订单
+            </div>
             <div class="row mb-4">
                 <div class="col-md-4">
                     <div class="stat-card">
@@ -241,6 +247,7 @@ document.addEventListener('DOMContentLoaded', () => {
     activityModal = new bootstrap.Modal(document.getElementById('activityModal'));
     activityStatsModal = new bootstrap.Modal(document.getElementById('activityStatsModal'));
     loadActivities();
+    setupGlobalRefresh(loadActivities);
 });
 </script>
 {% endblock %}
