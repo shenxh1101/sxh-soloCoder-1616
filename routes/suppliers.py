@@ -121,17 +121,27 @@ def delete_supplier(supplier_id):
 @suppliers_bp.route('/stats/summary', methods=['GET'])
 def get_suppliers_stats():
     db = get_db()
-    stats = db.execute('''
+    keyword = request.args.get('keyword', '') or request.args.get('search', '')
+
+    where_sql = 'WHERE 1=1'
+    params = []
+    if keyword:
+        where_sql += ' AND (s.name LIKE ? OR s.contact LIKE ? OR s.phone LIKE ?)'
+        params.extend([f'%{keyword}%'] * 3)
+
+    stats = db.execute(f'''
         SELECT
             s.id,
             s.name,
+            s.contact,
             s.phone,
             COUNT(sr.id) as restock_count,
             COALESCE(SUM(sr.total_cost), 0) as total_cost,
             MAX(sr.created_at) as last_restock_at
         FROM suppliers s
-        LEFT JOIN stock_records sr ON s.id = sr.supplier_id
-        GROUP BY s.id
+        LEFT JOIN stock_records sr ON s.id = sr.supplier_id AND sr.voided = 0
+        {where_sql}
+        GROUP BY s.id, s.name, s.contact, s.phone
         ORDER BY total_cost DESC
-    ''').fetchall()
+    ''', params).fetchall()
     return jsonify([dict(r) for r in stats])

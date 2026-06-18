@@ -102,19 +102,19 @@ def get_activity_stats(activity_id):
 
     order_count = db.execute('''
         SELECT COUNT(*) as count FROM orders 
-        WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)
+        WHERE date(created_at) >= date(?) AND date(created_at) <= date(?) AND voided = 0
     ''', (start_date, end_date)).fetchone()['count']
 
     total_sales = db.execute('''
         SELECT COALESCE(SUM(final_amount), 0) as total FROM orders 
-        WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)
+        WHERE date(created_at) >= date(?) AND date(created_at) <= date(?) AND voided = 0
     ''', (start_date, end_date)).fetchone()['total']
 
     total_items = db.execute('''
         SELECT COALESCE(SUM(oi.quantity), 0) as total
         FROM order_items oi
         JOIN orders o ON oi.order_id = o.id
-        WHERE date(o.created_at) >= date(?) AND date(o.created_at) <= date(?)
+        WHERE date(o.created_at) >= date(?) AND date(o.created_at) <= date(?) AND o.voided = 0
     ''', (start_date, end_date)).fetchone()['total']
 
     top_products = db.execute('''
@@ -122,7 +122,7 @@ def get_activity_stats(activity_id):
         FROM order_items oi
         JOIN products p ON oi.product_id = p.id
         JOIN orders o ON oi.order_id = o.id
-        WHERE date(o.created_at) >= date(?) AND date(o.created_at) <= date(?)
+        WHERE date(o.created_at) >= date(?) AND date(o.created_at) <= date(?) AND o.voided = 0
         GROUP BY p.id, p.name
         ORDER BY total_quantity DESC
         LIMIT 10

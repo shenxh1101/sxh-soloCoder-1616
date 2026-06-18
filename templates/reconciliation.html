@@ -252,9 +252,30 @@ async function loadReconRestocks(month) {
 
 async function loadReconTakes(month) {
     try {
-        const res = await axios.get('/api/stats/reconciliation/monthly', { params: { month } });
-    } catch (e) {}
-    document.getElementById('reconTakes').innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">盘点记录请在「库存盘点」页查看</td></tr>';
+        const [y, m] = month.split('-');
+        const lastDay = new Date(y, m, 0).getDate();
+        const startDate = `${month}-01`;
+        const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
+        const res = await axios.get('/api/inventory/stock-takes', {
+            params: { start_date: startDate, end_date: endDate, per_page: 100 }
+        });
+        const takes = res.data.takes;
+        document.getElementById('reconTakes').innerHTML = takes.length ? takes.map(t => {
+            const plClass = t.total_profit_loss > 0 ? 'text-success' : (t.total_profit_loss < 0 ? 'text-danger' : '');
+            const plSign = t.total_profit_loss > 0 ? '+' : '';
+            return `
+                <tr>
+                    <td><code>${t.take_no}</code></td>
+                    <td>${t.created_at ? t.created_at.slice(0, 16) : '-'}</td>
+                    <td>${t.total_items}</td>
+                    <td>${t.total_diff > 0 ? '+' : ''}${t.total_diff}</td>
+                    <td class="fw-bold ${plClass}">${plSign}¥${t.total_profit_loss.toFixed(2)}</td>
+                </tr>
+            `;
+        }).join('') : '<tr><td colspan="5" class="text-center text-muted py-3">本月暂无盘点记录</td></tr>';
+    } catch (e) {
+        document.getElementById('reconTakes').innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">加载盘点记录失败</td></tr>';
+    }
 }
 
 async function _reconQuery(url) {
